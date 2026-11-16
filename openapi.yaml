@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Shoptet API
-  version: a17a2c6
+  version: 206c646
   description: >-
     Created in cooperation with the Ministry of Industry and Trade of the Czech
 
@@ -1130,6 +1130,14 @@ info:
     Value  | Description | Identifier meaning | Payload supported
 
     -------- | --------- | --------- | ---------
+
+    article:create | Article creation event | ID of article | yes
+
+    article:update | Article change event, including visibility, image, OG image
+    and language changes | ID of article | yes
+
+    article:delete | Article deleting event, also raised for each article
+    deleted together with its article section | ID of article | no
 
     availability:create | Availability creation event | Availability ID | no
 
@@ -2448,8 +2456,8 @@ tags:
       The payload is fetched with all optional `include` parameters applied for
       `order`, `product`, `invoice`, `creditNote`, `deliveryNote` and
       `proformaInvoice` events, so it is richer than a default GET response for
-      those entities. The remaining payload-supported entities (`brand`,
-      `category`, `customer`, `discountCoupon`, `proofPayment`,
+      those entities. The remaining payload-supported entities (`article`,
+      `brand`, `category`, `customer`, `discountCoupon`, `proofPayment`,
       `quantityDiscount`, `sectionArticle`) are fetched without any `include`
       parameters.
 
@@ -4009,6 +4017,147 @@ paths:
         - Eshop
       parameters:
         - $ref: '#/components/parameters/DefaultContentType'
+  /api/eshop/soul:
+    get:
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    additionalProperties: false
+                    required:
+                      - enabled
+                      - shopSegment
+                      - targetAudience
+                      - toneOfVoice
+                      - differentiation
+                      - benefits
+                      - neverRules
+                    properties:
+                      enabled:
+                        type: boolean
+                        description: >-
+                          flag, whether the E-shop Soul profile is enabled; when
+                          `false`, all text fields are `null`
+                        examples:
+                          - true
+                      shopSegment:
+                        type:
+                          - string
+                          - 'null'
+                        maxLength: 500
+                        description: >-
+                          what the e-shop sells and in which segment it operates
+                          (can be `null`)
+                        examples:
+                          - Ručně šité kožené boty na míru
+                      targetAudience:
+                        type:
+                          - string
+                          - 'null'
+                        maxLength: 500
+                        description: who the e-shop's customers are (can be `null`)
+                        examples:
+                          - >-
+                            Ženy 30 až 50 let, které hledají pohodlnou a
+                            nadčasovou obuv
+                      toneOfVoice:
+                        type:
+                          - string
+                          - 'null'
+                        maxLength: 500
+                        description: >-
+                          how the e-shop communicates with customers (can be
+                          `null`)
+                        examples:
+                          - >-
+                            Osobní a vřelý, bez zbytečného marketingového
+                            žargonu
+                      differentiation:
+                        type:
+                          - string
+                          - 'null'
+                        maxLength: 500
+                        description: >-
+                          what sets the e-shop apart from competitors (can be
+                          `null`)
+                        examples:
+                          - Každý pár šijeme ručně v naší dílně v Brně
+                      benefits:
+                        type:
+                          - string
+                          - 'null'
+                        maxLength: 500
+                        description: >-
+                          benefits and guarantees the e-shop offers to customers
+                          (can be `null`)
+                        examples:
+                          - >-
+                            Doprava zdarma nad 1500 Kč, výměna velikosti do 30
+                            dnů
+                      neverRules:
+                        type:
+                          - string
+                          - 'null'
+                        maxLength: 500
+                        description: >-
+                          things the e-shop never says or promises in its
+                          communication (can be `null`)
+                        examples:
+                          - Nikdy neslibovat doručení do 24 hodin
+                  errors:
+                    $ref: '#/components/schemas/Errors'
+                  metadata:
+                    $ref: '#/components/schemas/Metadata'
+                required:
+                  - data
+                  - errors
+                  - metadata
+                additionalProperties: false
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type:
+                      - object
+                      - 'null'
+                  errors:
+                    $ref: '#/components/schemas/Errors'
+                  metadata:
+                    $ref: '#/components/schemas/Metadata'
+              example:
+                data: null
+                errors:
+                  - errorCode: invalid-token-no-rights
+                    message: >-
+                      Your access token "afd..123" has no defined rights for
+                      this resource.
+                    instance: access-token
+                metadata:
+                  requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
+      summary: E-shop Soul
+      operationId: getEshopSoul
+      description: >-
+        The merchant's E-shop Soul profile, the brand voice set in the
+        administration: shop segment, target audience, tone of voice,
+        differentiation, benefits, and rules the texts must never break. AI
+        clients use it to write texts in the shop's voice. When the merchant has
+        the profile turned off, `enabled` is `false` and every text field is
+        `null`. An unfilled field is `null` too. Each field holds at most 500
+        characters. Not related to the Soul template in `/api/eshop/design`.
+      tags:
+        - Eshop
+      parameters:
+        - $ref: '#/components/parameters/DefaultContentType'
   /api/eshop/document-settings:
     get:
       responses:
@@ -5494,6 +5643,31 @@ paths:
                     instance: shoptetPay
                 metadata:
                   requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
+        '409':
+          description: >-
+            Conflict. The e-shop has reached the maximum number of products
+            allowed by its tariff.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type:
+                      - object
+                      - 'null'
+                  errors:
+                    $ref: '#/components/schemas/Errors'
+                  metadata:
+                    $ref: '#/components/schemas/Metadata'
+              example:
+                data: null
+                errors:
+                  - errorCode: product-max-limit
+                    message: Maximum products limit (10000) exceeded.
+                    instance: payload
+                metadata:
+                  requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
         '422':
           description: >-
             Unprocessable Entity. With `per-pricelist-prices-limit-exceeded` the
@@ -5578,7 +5752,7 @@ paths:
           in: query
           description: Optional parts of response
           example: >-
-            images,variantParameters,allCategories,flags,descriptiveParameters,measureUnit,surchargeParameters,setItems,filteringParameters,recyclingFee,consumptionTax,warranty,sortVariants,relatedVideos,perPricelistPrices
+            images,variantParameters,allCategories,flags,descriptiveParameters,measureUnit,surchargeParameters,setItems,filteringParameters,recyclingFee,consumptionTax,warranty,sortVariants,relatedVideos,perPricelistPrices,perStockAmounts,alternativeProducts,relatedProducts,relatedFiles,gifts
           schema:
             type: string
         - $ref: '#/components/parameters/DefaultContentType'
@@ -7386,9 +7560,12 @@ paths:
                         type: string
                   errors:
                     $ref: '#/components/schemas/Errors'
+                  metadata:
+                    $ref: '#/components/schemas/Metadata'
                 required:
                   - data
                   - errors
+                  - metadata
                 additionalProperties: false
         '404':
           description: Not Found
@@ -7400,6 +7577,8 @@ paths:
                   - errorCode: file-not-found
                     message: File "https://jsonlines.org/products.jsonl" not found.
                     instance: batchFileUrlPath
+                metadata:
+                  requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
         '409':
           description: Conflict
           content:
@@ -7413,6 +7592,8 @@ paths:
                       - 'null'
                   errors:
                     $ref: '#/components/schemas/Errors'
+                  metadata:
+                    $ref: '#/components/schemas/Metadata'
               example:
                 data: null
                 errors:
@@ -7422,6 +7603,8 @@ paths:
                   - errorCode: another-import-is-running
                     message: Another import is running. Please try again later.
                     instance: products-batch-delete
+                metadata:
+                  requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
         '422':
           description: Unprocessable Entity
           content:
@@ -7435,6 +7618,8 @@ paths:
                       - 'null'
                   errors:
                     $ref: '#/components/schemas/Errors'
+                  metadata:
+                    $ref: '#/components/schemas/Metadata'
               example:
                 data: null
                 errors:
@@ -7443,6 +7628,8 @@ paths:
                       Invalid or disallowed URL
                       "https://jsonlines.org/products.jsonl".
                     instance: batchFileUrlPath
+                metadata:
+                  requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
         '500':
           description: Internal Server Error
           content:
@@ -7456,12 +7643,16 @@ paths:
                       - 'null'
                   errors:
                     $ref: '#/components/schemas/Errors'
+                  metadata:
+                    $ref: '#/components/schemas/Metadata'
               example:
                 data: null
                 errors:
                   - errorCode: batch-import-unexpected-error
                     message: Unknown error.
                     instance: products-batch-delete
+                metadata:
+                  requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
       summary: Product BATCH delete
       operationId: productBatchDelete
       description: >-
@@ -9505,6 +9696,40 @@ paths:
                   - errors
                   - metadata
                 additionalProperties: false
+        '400':
+          description: Bad Request
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type:
+                      - object
+                      - 'null'
+                  errors:
+                    $ref: '#/components/schemas/Errors'
+                  metadata:
+                    $ref: '#/components/schemas/Metadata'
+              example:
+                data: null
+                errors:
+                  - errorCode: missing-parameter
+                    message: Missing "from" parameter.
+                    instance: from
+                  - errorCode: invalid-parameter
+                    message: >-
+                      Invalid "from" parameter. Should be in ISO 8601 format,
+                      e.g.: 2018-06-23T13:15:37%2B0200
+                    instance: from
+                  - errorCode: invalid-parameter
+                    message: Invalid "from" parameter. Guaranteed history is 30 days.
+                    instance: from
+                  - errorCode: invalid-parameter
+                    message: Invalid "changeType" parameter value "create".
+                    instance: changeType
+                metadata:
+                  requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
       summary: Last product changes
       operationId: getLastProductChanges
       description: >-
@@ -11102,6 +11327,7 @@ paths:
                     additionalProperties: false
                     required:
                       - parametricCategories
+                      - paginator
                     properties:
                       parametricCategories:
                         type: array
@@ -12621,6 +12847,34 @@ paths:
                   - errors
                   - metadata
                 additionalProperties: false
+        '422':
+          description: Unprocessable Entity
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type:
+                      - object
+                      - 'null'
+                  errors:
+                    $ref: '#/components/schemas/Errors'
+                  metadata:
+                    $ref: '#/components/schemas/Metadata'
+              example:
+                data: null
+                errors:
+                  - errorCode: invalid-request-data
+                    message: >-
+                      Flag title "Action" is not unique, use please different
+                      title.
+                    instance: data.title
+                  - errorCode: invalid-request-data
+                    message: Limit of 50 custom flags was exceeded.
+                    instance: payload
+                metadata:
+                  requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
       summary: Product flag insertion
       operationId: createProductFlag
       description: ''
@@ -12733,6 +12987,57 @@ paths:
                   - errors
                   - metadata
                 additionalProperties: false
+        '404':
+          description: Not Found
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type:
+                      - object
+                      - 'null'
+                  errors:
+                    $ref: '#/components/schemas/Errors'
+                  metadata:
+                    $ref: '#/components/schemas/Metadata'
+              example:
+                data: null
+                errors:
+                  - errorCode: product-flag-not-found
+                    message: Product flag "action" was not found for current language.
+                    instance: payload
+                metadata:
+                  requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
+        '422':
+          description: Unprocessable Entity
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type:
+                      - object
+                      - 'null'
+                  errors:
+                    $ref: '#/components/schemas/Errors'
+                  metadata:
+                    $ref: '#/components/schemas/Metadata'
+              example:
+                data: null
+                errors:
+                  - errorCode: invalid-request-data
+                    message: Cannot change system parameter.
+                    instance: payload
+                  - errorCode: invalid-request-data
+                    message: >-
+                      Flag title "Action" is not unique, use please different
+                      title.
+                    instance: data.title
+                metadata:
+                  requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
       summary: Product flag update
       operationId: updateProductFlag
       parameters:
@@ -12796,6 +13101,58 @@ paths:
                   - errors
                   - metadata
                 additionalProperties: false
+        '404':
+          description: Not Found
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type:
+                      - object
+                      - 'null'
+                  errors:
+                    $ref: '#/components/schemas/Errors'
+                  metadata:
+                    $ref: '#/components/schemas/Metadata'
+              example:
+                data: null
+                errors:
+                  - errorCode: product-flag-not-found
+                    message: Product flag "action" was not found for current language.
+                    instance: payload
+                metadata:
+                  requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
+        '422':
+          description: Unprocessable Entity
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type:
+                      - object
+                      - 'null'
+                  errors:
+                    $ref: '#/components/schemas/Errors'
+                  metadata:
+                    $ref: '#/components/schemas/Metadata'
+              example:
+                data: null
+                errors:
+                  - errorCode: invalid-request-data
+                    message: >-
+                      Cannot delete this flag as it is used in some products.
+                      Use "force=true" query parameter to bypass this check and
+                      delete the flag from the products as well.
+                    instance: payload
+                  - errorCode: invalid-request-data
+                    message: Cannot delete system flag.
+                    instance: payload
+                metadata:
+                  requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
       summary: Product flag delete
       operationId: deleteProductFlag
       parameters:
@@ -12806,8 +13163,21 @@ paths:
           example: action
           schema:
             type: string
+        - name: force
+          in: query
+          description: >-
+            Delete the flag even if it is assigned to some products; it is
+            removed from those products as well. Without it, deleting a flag in
+            use fails with `422`.
+          required: false
+          example: true
+          schema:
+            type: boolean
+            default: false
         - $ref: '#/components/parameters/DefaultContentType'
-      description: Deletes the flag. System flags cannot be deleted.
+      description: >-
+        Deletes the flag. System flags cannot be deleted. A flag assigned to
+        some products can be deleted only with the `force` query parameter.
       tags:
         - Flags
   /api/products/measure-units:
@@ -17755,6 +18125,29 @@ paths:
                   - errors
                   - metadata
                 additionalProperties: false
+        '404':
+          description: Not Found
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type:
+                      - object
+                      - 'null'
+                  errors:
+                    $ref: '#/components/schemas/Errors'
+                  metadata:
+                    $ref: '#/components/schemas/Metadata'
+              example:
+                data: null
+                errors:
+                  - errorCode: pricelist-not-found
+                    message: Pricelist with id "11" not found.
+                    instance: '11'
+                metadata:
+                  requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
       summary: Pricelist detail
       operationId: getPricelistDetail
       description: >-
@@ -17811,11 +18204,13 @@ paths:
                 data: null
                 errors:
                   - errorCode: pricelist-code-not-found
-                    message: Price list code '43/BILL' doesn't exist. Code skipped.
+                    message: >-
+                      The product with code '43/BILL' doesn't exist. Code
+                      skipped.
                     instance: 43/BILL
                   - errorCode: invalid-request-data
                     message: |-
-                      Input data for code '43/BIL' doesn't correct. Code
+                      Input data for code '43/BIL' is not correct. Code
                       skipped.
                     instance: 43/BIL
                 metadata:
@@ -17838,23 +18233,28 @@ paths:
               example:
                 data: null
                 errors:
+                  - errorCode: invalid-parameter
+                    message: Payload cannot be empty. No data to update.
+                    instance: payload
                   - errorCode: invalid-request-data
                     message: >-
-                      Input data for code "0001" is not correct. Cannot set
+                      Input data for code '0001' is not correct. Cannot set
                       "price.buyPrice" and "prices.purchasePrice" at the same
                       time. Please use "prices.purchasePrice" only as buy price
                       is deprecated. Code skipped.
                     instance: '0001'
                   - errorCode: invalid-request-data
                     message: >-
-                      Input data for code "0001" is not correct. Invalid
+                      Input data for code '0001' is not correct. Invalid
                       "vatRate" value. Code skipped.
                     instance: '0001'
                   - errorCode: invalid-request-data
                     message: >-
-                      Input data for code "0001" is not correct. Invalid
+                      Input data for code '0001' is not correct. Invalid
                       "purchasePriceVatRate" value. Code skipped.
                     instance: '0001'
+                metadata:
+                  requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
         '404':
           description: Not Found
           content:
@@ -17876,6 +18276,31 @@ paths:
                   - errorCode: pricelist-not-found
                     message: Pricelist with id "11" not found.
                     instance: '11'
+                metadata:
+                  requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
+        '413':
+          description: Payload Too Large
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type:
+                      - object
+                      - 'null'
+                  errors:
+                    $ref: '#/components/schemas/Errors'
+                  metadata:
+                    $ref: '#/components/schemas/Metadata'
+              example:
+                data: null
+                errors:
+                  - errorCode: payload-too-large
+                    message: >-
+                      Payload is too large. Maximum is 300 changes in one
+                      request.
+                    instance: payload
                 metadata:
                   requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
       summary: Update pricelist
@@ -18030,6 +18455,29 @@ paths:
                   - errors
                   - metadata
                 additionalProperties: false
+        '404':
+          description: Not Found
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type:
+                      - object
+                      - 'null'
+                  errors:
+                    $ref: '#/components/schemas/Errors'
+                  metadata:
+                    $ref: '#/components/schemas/Metadata'
+              example:
+                data: null
+                errors:
+                  - errorCode: pricelist-not-found
+                    message: Pricelist with id "11" not found.
+                    instance: '11'
+                metadata:
+                  requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
         '422':
           description: Unprocessable Entity
           content:
@@ -18706,7 +19154,7 @@ paths:
                 errors:
                   - errorCode: pricelist-not-found
                     message: Pricelist with id "99" not found.
-                    instance: payload
+                    instance: '99'
                 metadata:
                   requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
       summary: Price list detail
@@ -18800,7 +19248,7 @@ paths:
                 errors:
                   - errorCode: pricelist-not-found
                     message: Pricelist with id "99" not found.
-                    instance: payload
+                    instance: '99'
                 metadata:
                   requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
         '409':
@@ -19018,6 +19466,29 @@ paths:
                   - errors
                   - metadata
                 additionalProperties: false
+        '404':
+          description: Not Found
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type:
+                      - object
+                      - 'null'
+                  errors:
+                    $ref: '#/components/schemas/Errors'
+                  metadata:
+                    $ref: '#/components/schemas/Metadata'
+              example:
+                data: null
+                errors:
+                  - errorCode: pricelist-not-found
+                    message: Pricelist with id "11" not found.
+                    instance: '11'
+                metadata:
+                  requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
         '422':
           description: Unprocessable Entity
           content:
@@ -19117,6 +19588,29 @@ paths:
                   - errors
                   - metadata
                 additionalProperties: false
+        '404':
+          description: Not Found
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type:
+                      - object
+                      - 'null'
+                  errors:
+                    $ref: '#/components/schemas/Errors'
+                  metadata:
+                    $ref: '#/components/schemas/Metadata'
+              example:
+                data: null
+                errors:
+                  - errorCode: pricelist-not-found
+                    message: Pricelist with id "11" not found.
+                    instance: '11'
+                metadata:
+                  requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
       summary: Price list prices
       operationId: getPriceListPrices
       description: >-
@@ -19202,23 +19696,28 @@ paths:
               example:
                 data: null
                 errors:
+                  - errorCode: invalid-parameter
+                    message: Payload cannot be empty. No data to update.
+                    instance: payload
                   - errorCode: invalid-request-data
                     message: >-
-                      Input data for code "0001" is not correct. Cannot set
+                      Input data for code '0001' is not correct. Cannot set
                       "price.buyPrice" and "prices.purchasePrice" at the same
                       time. Please use "prices.purchasePrice" only as buy price
                       is deprecated. Code skipped.
                     instance: '0001'
                   - errorCode: invalid-request-data
                     message: >-
-                      Input data for code "0001" is not correct. Invalid
+                      Input data for code '0001' is not correct. Invalid
                       "vatRate" value. Code skipped.
                     instance: '0001'
                   - errorCode: invalid-request-data
                     message: >-
-                      Input data for code "0001" is not correct. Invalid
+                      Input data for code '0001' is not correct. Invalid
                       "purchasePriceVatRate" value. Code skipped.
                     instance: '0001'
+                metadata:
+                  requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
         '404':
           description: Not Found
           content:
@@ -19240,6 +19739,31 @@ paths:
                   - errorCode: pricelist-not-found
                     message: Pricelist with id "11" not found.
                     instance: '11'
+                metadata:
+                  requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
+        '413':
+          description: Payload Too Large
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type:
+                      - object
+                      - 'null'
+                  errors:
+                    $ref: '#/components/schemas/Errors'
+                  metadata:
+                    $ref: '#/components/schemas/Metadata'
+              example:
+                data: null
+                errors:
+                  - errorCode: payload-too-large
+                    message: >-
+                      Payload is too large. Maximum is 300 changes in one
+                      request.
+                    instance: payload
                 metadata:
                   requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
       summary: Update price list prices
@@ -32540,6 +33064,127 @@ paths:
         - $ref: '#/components/parameters/DefaultItemsPerPageParameter'
         - $ref: '#/components/parameters/DefaultPageParameter'
         - $ref: '#/components/parameters/DefaultContentType'
+  /api/eet/evidence-units:
+    get:
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    additionalProperties: false
+                    required:
+                      - evidenceUnits
+                    properties:
+                      evidenceUnits:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/eetEvidenceUnit'
+                  errors:
+                    $ref: '#/components/schemas/Errors'
+                  metadata:
+                    $ref: '#/components/schemas/Metadata'
+                required:
+                  - data
+                  - errors
+                  - metadata
+                additionalProperties: false
+        '400':
+          description: Bad Request
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type:
+                      - object
+                      - 'null'
+                  errors:
+                    $ref: '#/components/schemas/Errors'
+                  metadata:
+                    $ref: '#/components/schemas/Metadata'
+              example:
+                data: null
+                errors:
+                  - errorCode: invalid-parameter
+                    message: Invalid "type" parameter value "warehouse".
+                    instance: type
+                metadata:
+                  requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type:
+                      - object
+                      - 'null'
+                  errors:
+                    $ref: '#/components/schemas/Errors'
+                  metadata:
+                    $ref: '#/components/schemas/Metadata'
+              example:
+                data: null
+                errors:
+                  - errorCode: missing-module
+                    message: Method requires active eetV2 module in eshop.
+                    instance: eetV2
+                metadata:
+                  requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
+      summary: List of EET evidence units
+      operationId: getListOfEetEvidenceUnits
+      description: >-
+        Returns the e-shop's EET evidence units (registration places), ordered
+        by identifier. There are two kinds: a `store` is bound to an in-store
+        sales channel and registers the sales from its cash desks; a
+        `contactPoint` is not bound to any sales channel and covers places where
+        customers pay on the spot without the cash register (pickup point,
+        warehouse, stand).
+
+        The endpoint requires the active `eetV2` module in the e-shop.
+      tags:
+        - EET
+      parameters:
+        - name: type
+          in: query
+          description: filtering according to the evidence unit type.
+          example: store
+          schema:
+            type: string
+            enum:
+              - store
+              - contactPoint
+        - name: onlyReady
+          in: query
+          description: >-
+            when `true`, returns only the units that can sign a receipt right
+            now
+
+            (`isReady`).
+          example: true
+          schema:
+            type: boolean
+            default: false
+        - name: includeDeactivated
+          in: query
+          description: >-
+            when `true`, deactivated units are returned too, with `isActive` set
+            to
+
+            `false`.
+          example: true
+          schema:
+            type: boolean
+            default: false
+        - $ref: '#/components/parameters/DefaultContentType'
   /api/eet/records:
     get:
       responses:
@@ -35184,6 +35829,126 @@ paths:
           schema:
             type: integer
         - $ref: '#/components/parameters/DefaultPageParameter'
+        - $ref: '#/components/parameters/DefaultContentType'
+    post:
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/supplier'
+                  errors:
+                    $ref: '#/components/schemas/Errors'
+                  metadata:
+                    $ref: '#/components/schemas/Metadata'
+                required:
+                  - data
+                  - errors
+                  - metadata
+                additionalProperties: false
+        '422':
+          description: Unprocessable Entity
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type:
+                      - object
+                      - 'null'
+                  errors:
+                    $ref: '#/components/schemas/Errors'
+                  metadata:
+                    $ref: '#/components/schemas/Metadata'
+              example:
+                data: null
+                errors:
+                  - errorCode: invalid-request-data
+                    message: The property name is required
+                    instance: data
+                metadata:
+                  requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
+      summary: Creation of supplier
+      operationId: createSupplier
+      description: >-
+        Creates a supplier. The returned `guid` can be used as `supplierGuid` in
+        the product endpoints. Supplier names are not unique.
+      tags:
+        - Suppliers
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - data
+              properties:
+                data:
+                  $ref: '#/components/schemas/supplierCreate'
+      parameters:
+        - $ref: '#/components/parameters/DefaultContentType'
+  /api/suppliers/{guid}:
+    get:
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/supplier'
+                  errors:
+                    $ref: '#/components/schemas/Errors'
+                  metadata:
+                    $ref: '#/components/schemas/Metadata'
+                required:
+                  - data
+                  - errors
+                  - metadata
+                additionalProperties: false
+        '404':
+          description: Not Found
+          content:
+            application/json:
+              example:
+                data: null
+                errors:
+                  - errorCode: supplier-not-found
+                    message: Supplier "1e3f3f3f-3f3f-63ca-b93f-02423f1f0005" not found.
+                    instance: 1e3f3f3f-3f3f-63ca-b93f-02423f1f0005
+                metadata:
+                  requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
+              schema:
+                type: object
+                properties:
+                  data:
+                    type:
+                      - object
+                      - 'null'
+                  errors:
+                    $ref: '#/components/schemas/Errors'
+                  metadata:
+                    $ref: '#/components/schemas/Metadata'
+      summary: Detail of supplier
+      operationId: getDetailOfSupplier
+      description: ''
+      tags:
+        - Suppliers
+      parameters:
+        - name: guid
+          in: path
+          description: supplier GUID
+          required: true
+          example: 1e3f3f3f-3f3f-63ca-b93f-02423f1f0005
+          schema:
+            type: string
         - $ref: '#/components/parameters/DefaultContentType'
   /api/brands:
     get:
@@ -54787,6 +55552,19 @@ components:
           description: supplier name
           examples:
             - Willy Wonka
+    supplierCreate:
+      type: object
+      additionalProperties: false
+      required:
+        - name
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+          description: Supplier name. Duplicate names are allowed.
+          examples:
+            - Willy Wonka
     brand:
       type: object
       additionalProperties: false
@@ -64598,6 +65376,114 @@ components:
                     description: ordering property
                     examples:
                       - 1
+    eetEvidenceUnit:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - unitId
+        - name
+        - type
+        - hasAssignedShape
+        - salesChannelGuid
+        - isDefaultForManualDocuments
+        - isReady
+        - isActive
+        - certificate
+      properties:
+        id:
+          type: integer
+          description: EET evidence unit identifier
+          examples:
+            - 3
+        unitId:
+          type: integer
+          description: >-
+            premises identifier assigned by the tax administration, unique per
+            e-shop
+          examples:
+            - 141
+        name:
+          type: string
+          description: name of the evidence unit
+          examples:
+            - Prodejna Praha
+        type:
+          type: string
+          enum:
+            - store
+            - contactPoint
+          description: >-
+            `store` is bound to an in-store sales channel and registers sales
+            from its cash desks; `contactPoint` is not bound to any sales
+            channel (pickup point, warehouse, stand).
+          examples:
+            - store
+        hasAssignedShape:
+          type: boolean
+          description: >-
+            `true` when `unitId` has the shape the tax administration assigns
+            (at least 2 digits, ending with 1–4). Other numbers are accepted,
+            but every receipt sent with them gets warning code 6.
+          examples:
+            - true
+        salesChannelGuid:
+          $ref: '#/components/schemas/typeGuidNullable'
+          description: >-
+            GUID of the in-store sales channel the unit is bound to (`null` for
+            `contactPoint`)
+        isDefaultForManualDocuments:
+          type: boolean
+          description: >-
+            `true` for the unit used for documents issued by hand in the
+            administration. At most one active unit has it.
+          examples:
+            - false
+        isReady:
+          type: boolean
+          description: >-
+            `true` when the unit is active and bound to a certificate valid now,
+            i.e. can sign a receipt right away. A unit that is not ready still
+            accepts records while its certificate is expired or not yet valid;
+            they wait until a usable certificate is bound. Only a unit without
+            any certificate cannot register records.
+          examples:
+            - true
+        isActive:
+          type: boolean
+          description: '`false` for a deactivated unit'
+          examples:
+            - true
+        certificate:
+          type:
+            - object
+            - 'null'
+          additionalProperties: false
+          required:
+            - eic
+            - environment
+            - validTo
+          description: certificate bound to the unit (`null` while the unit has none)
+          properties:
+            eic:
+              type: string
+              description: tax identification number of the taxpayer
+              examples:
+                - CZ00000019
+            environment:
+              type: string
+              enum:
+                - playground
+                - production
+              description: >-
+                EET environment the certificate belongs to. Receipts signed with
+                a `playground` certificate are tests and are never legally
+                valid.
+              examples:
+                - production
+            validTo:
+              $ref: '#/components/schemas/typeDateTime'
+              description: end of the certificate validity, in ISO 8601 format
     abandonedCartSnapshot:
       title: Abandoned cart
       x-tags:
