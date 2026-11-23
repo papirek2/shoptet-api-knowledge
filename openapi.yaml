@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Shoptet API
-  version: 206c646
+  version: bb126d9
   description: >-
     Created in cooperation with the Ministry of Industry and Trade of the Czech
 
@@ -7067,7 +7067,11 @@ paths:
                   requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
       summary: List of all products and pricelist prices
       operationId: getListOfAllProductsAndPricelistPrices
+      deprecated: true
       description: >-
+        [DEPRECATED] Use `GET /api/price-lists/prices/snapshot` instead.
+
+
         Using this endpoint, you can get list of all products with basic data
         such as  product guid, id, code and its prices across all pricelists.
 
@@ -18039,7 +18043,11 @@ paths:
                 additionalProperties: false
       summary: List of price lists
       operationId: getListOfPriceLists
+      deprecated: true
       description: |-
+        [DEPRECATED] Use `GET /api/price-lists` instead.
+
+
         Listing of all price lists set up in e-shop. Does not contain the
         paging, always lists all price lists.
       tags:
@@ -18068,7 +18076,8 @@ paths:
                 additionalProperties: false
       summary: Pricelist insertion
       operationId: createPricelist
-      description: ''
+      deprecated: true
+      description: '[DEPRECATED] Use `POST /api/price-lists` instead.'
       tags:
         - Price lists
       requestBody:
@@ -18150,7 +18159,11 @@ paths:
                   requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
       summary: Pricelist detail
       operationId: getPricelistDetail
+      deprecated: true
       description: >-
+        [DEPRECATED] Use `GET /api/price-lists/{id}/prices` instead.
+
+
         Price list detail with product prices (variants) and info on discounts
         and limitations of purchase (minimum and maximum price)
       tags:
@@ -18305,7 +18318,11 @@ paths:
                   requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
       summary: Update pricelist
       operationId: updatePricelist
+      deprecated: true
       description: >-
+        [DEPRECATED] Use `PATCH /api/price-lists/{id}/prices` instead.
+
+
         This endpoint allows updating price fields and other attributes from a
 
         pricelist of a product (variant).
@@ -18528,7 +18545,11 @@ paths:
                   requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
       summary: Pricelist delete
       operationId: deletePricelist
+      deprecated: true
       description: |-
+        [DEPRECATED] Use `DELETE /api/price-lists/{id}` instead.
+
+
         Deletion of pricelist can fail with error `423` in case of running
         import.
       tags:
@@ -18623,7 +18644,11 @@ paths:
                   requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
       summary: List of all price list details
       operationId: getListOfAllPricelistDetails
+      deprecated: true
       description: >-
+        [DEPRECATED] Use `GET /api/price-lists/{id}/prices/snapshot` instead.
+
+
         Using this endpoint, you can get list of all price list details with
         information on each price (like in Price list Detail endpoint)
         asynchronously. See how  [Asynchronous
@@ -18839,7 +18864,11 @@ paths:
                     instance: pricelist-batch-update
       summary: Batch pricelist update
       operationId: updatePricelistBatch
+      deprecated: true
       description: >-
+        [DEPRECATED] Use `PATCH /api/price-lists/{id}/prices/batch` instead.
+
+
         This endpoint allows updating multiple prices at once. Price fields and
         other attributes from a pricelist of a product (variant) can be updated.
         Batch update  is processed asynchronously in same way as for example
@@ -19544,7 +19573,7 @@ paths:
         import.
 
 
-        To delete prices inside a price list rather than the price list itself,
+        To manage prices inside a price list rather than the price list itself,
         use `/api/price-lists/{id}/prices`.
       tags:
         - Price lists
@@ -21947,7 +21976,9 @@ paths:
                               $ref: '#/components/schemas/orderPreAuthorization'
                             salesChannelGuid:
                               $ref: '#/components/schemas/typeGuidNullable'
-                              description: sales channel guid
+                              description: >-
+                                GUID of the sales channel the order was created
+                                in.
                       paginator:
                         $ref: '#/components/schemas/paginator'
                   errors:
@@ -22050,6 +22081,14 @@ paths:
           schema:
             type: string
           example: b57f91bb-e920-11e0-baa3-7dc668b75ca8
+        - name: salesChannelGuid
+          in: query
+          description: >-
+            Purchase order filtering, according to sales channel GUID. Requires
+            the active `Sales channel` module.
+          schema:
+            type: string
+          example: 01987c3e-5f1a-7b2c-9d4e-6f7a8b9c0d1e
         - name: creationTimeFrom
           in: query
           description: |-
@@ -22200,7 +22239,9 @@ paths:
                 metadata:
                   requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
         '422':
-          description: Consumption tax id not exists / not visible
+          description: >-
+            Consumption tax id not exists / not visible, sales channel not
+            allowed for order creation
           content:
             application/json:
               schema:
@@ -22223,6 +22264,12 @@ paths:
                   - errorCode: invalid-request-data
                     message: Consumption tax with id "2" is not visible.
                     instance: payload
+                  - errorCode: sales-channel-type-invalid
+                    message: >-
+                      Sales channel "b57f91bb-e920-11e0-baa3-7dc668b75ca8" with
+                      type "in_store" cannot be used for creating orders via
+                      API.
+                    instance: salesChannelGuid
                 metadata:
                   requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
       summary: Order insertion
@@ -23066,6 +23113,14 @@ paths:
           schema:
             type: string
           example: b57f91bb-e920-11e0-baa3-7dc668b75ca8
+        - name: salesChannelGuid
+          in: query
+          description: >-
+            Purchase order filtering, according to sales channel GUID. Requires
+            the active `Sales channel` module.
+          schema:
+            type: string
+          example: 01987c3e-5f1a-7b2c-9d4e-6f7a8b9c0d1e
         - name: creationTimeFrom
           in: query
           description: |-
@@ -41028,9 +41083,10 @@ paths:
                 additionalProperties: false
       summary: Webhook notification
       operationId: getWebhookNotification
+      deprecated: true
       description: >-
-        Returns the notification (invoking) list of webhooks and provides
-        information about these. If you do not have 
+        [DEPRECATED] Returns the notification (invoking) list of webhooks and
+        provides information about these. If you do not have 
 
         a registered webhook, and the given event happens (for example creation
         of an order), the registered URLs are 
@@ -63289,7 +63345,7 @@ components:
                 - -1
         salesChannelGuid:
           $ref: '#/components/schemas/typeGuidNullable'
-          description: sales channel guid
+          description: GUID of the sales channel the order was created in.
         price:
           $ref: '#/components/schemas/price'
           description: price of the order
@@ -63668,8 +63724,11 @@ components:
           minLength: 1
           description: >-
             Sales channel GUID. Requires active module `Sales Channel`.
-            Optional. Sales channels of type `marketplace` and `in_store` are
-            not supported for order creation.
+            Optional. Accepted sales channels: `online_store` (`market`),
+            `system`, and child `in_store` channels (a cash register under a
+            store). A root `in_store` channel (a store itself) or any
+            `marketplace` channel is rejected with `sales-channel-type-invalid`.
+            Not allowed together with a cash-desk `sourceId`.
           examples:
             - b57f91bb-e920-11e0-baa3-7dc668b75ca8
         email:
