@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Shoptet API
-  version: bb126d9
+  version: 775a2ba
   description: >-
     Created in cooperation with the Ministry of Industry and Trade of the Czech
 
@@ -3663,6 +3663,67 @@ paths:
                             description: default status of order after cash desk payment
                             examples:
                               - -1
+                      peppol:
+                        type: object
+                        additionalProperties: false
+                        required:
+                          - state
+                          - isSendingEnabled
+                          - participantId
+                          - registeredAt
+                          - checkedAt
+                        description: >-
+                          the e-shop's registration for sending e-invoices
+                          through eFaktúra (Slovak e-invoicing over Peppol);
+                          requires the module `peppol`
+                        properties:
+                          state:
+                            type: string
+                            enum:
+                              - notRegistered
+                              - awaitingPortalChoice
+                              - awaitingEmailConfirmation
+                              - awaitingApproval
+                              - active
+                              - deactivated
+                              - failed
+                            description: registration step; new values may be added
+                            examples:
+                              - active
+                          isSendingEnabled:
+                            type: boolean
+                            description: >-
+                              whether sending e-invoices through Shoptet is
+                              switched on; `true` by default, `false` when the
+                              merchant switched sending off or while the
+                              registration carries another tax ID than the
+                              e-shop's current one
+                            examples:
+                              - true
+                          participantId:
+                            type:
+                              - string
+                              - 'null'
+                            description: >-
+                              the e-shop's Peppol ID Shoptet sends under; `null`
+                              until eFaktúra assigns it, when `state` is
+                              `notRegistered`, and while the registration
+                              carries another tax ID than the e-shop's current
+                              one
+                            examples:
+                              - '0245:2020202020'
+                          registeredAt:
+                            $ref: '#/components/schemas/typeDateTimeNullable'
+                            description: >-
+                              when the merchant started the registration through
+                              Shoptet, in ISO 8601 format; `null` when `state`
+                              is `notRegistered`
+                          checkedAt:
+                            $ref: '#/components/schemas/typeDateTimeNullable'
+                            description: >-
+                              when Shoptet last checked the registration at
+                              eFaktúra, in ISO 8601 format; `null` when `state`
+                              is `notRegistered` or before the first check
                   errors:
                     $ref: '#/components/schemas/Errors'
                   metadata:
@@ -3672,6 +3733,31 @@ paths:
                   - errors
                   - metadata
                 additionalProperties: false
+        '403':
+          description: Forbidden. The include requires a module that is not active.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type:
+                      - object
+                      - 'null'
+                  errors:
+                    $ref: '#/components/schemas/Errors'
+                  metadata:
+                    $ref: '#/components/schemas/Metadata'
+              example:
+                data: null
+                errors:
+                  - errorCode: missing-module
+                    message: >-
+                      Unable to process request with peppol include as "peppol"
+                      module is not active.
+                    instance: peppol
+                metadata:
+                  requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
       summary: Eshop info
       operationId: getEshopInfo
       description: >-
@@ -3724,6 +3810,34 @@ paths:
         validation atterns, ...)
 
         cashDesk | Informations about eshop cash desk configuration
+
+        peppol | The e-shop's registration for sending e-invoices through
+        eFaktúra (Slovak e-invoicing over Peppol). Requires the module `peppol`:
+        without it the request fails with `403` `missing-module`, while
+        `include=allIncludeParameters` leaves the key out.
+
+
+
+        **E-invoices through eFaktúra (`include=peppol`).** Shoptet sends a
+        document as an e-invoice automatically only when `peppol.participantId`
+        is set and `peppol.isSendingEnabled` is `true`. A document issued
+        otherwise is never sent later by Shoptet on its own: the merchant can
+        only send it by hand from the document detail in the administration.
+        Documents created by hand in the administration are not sent
+        automatically either. If your integration sends such a document through
+        its own access point and the merchant later sends it by hand, the buyer
+        receives it twice. Without the module `peppol` the e-shop does not send
+        e-invoices through Shoptet. `peppol.state` alone does not answer it:
+        Shoptet can already send before it reads `active`, for example in
+        `awaitingEmailConfirmation` once eFaktúra lets the e-shop send.
+
+
+
+        Limit: the reverse does not hold. An e-shop can read a `participantId`
+        with `isSendingEnabled: true` while Shoptet sends nothing: while
+        eFaktúra does not let it send yet (`state` tells how far the
+        registration got), when it is not a Slovak VAT payer, or with the module
+        `nav` or `isdoc` active.
       tags:
         - Eshop
       parameters:
@@ -3731,7 +3845,7 @@ paths:
           in: query
           description: Sections to include
           example: >-
-            orderAdditionalFields,orderStatuses,paymentMethods,shippingMethods,imageCuts,countries,cashDesk
+            orderAdditionalFields,orderStatuses,paymentMethods,shippingMethods,imageCuts,countries,cashDesk,peppol
           schema:
             type: string
         - $ref: '#/components/parameters/DefaultContentType'
@@ -5697,6 +5811,11 @@ paths:
                       The property heureka is not allowed. An active Heureka
                       module is required.
                     instance: payload
+                  - errorCode: invalid-request-data
+                    message: >-
+                      Country code value "SK" is defined more than once in
+                      ossVatLevels.
+                    instance: payload
                   - errorCode: per-pricelist-prices-limit-exceeded
                     message: >-
                       Unable to process request with perPricelistPrices include,
@@ -7335,6 +7454,11 @@ paths:
                       The property heureka is not allowed. An active Heureka
                       module is required.
                     instance: payload
+                  - errorCode: invalid-request-data
+                    message: >-
+                      Country code value "SK" is defined more than once in
+                      ossVatLevels.
+                    instance: payload
                   - errorCode: per-pricelist-prices-limit-exceeded
                     message: >-
                       Unable to process request with perPricelistPrices include,
@@ -8384,6 +8508,11 @@ paths:
                     message: >-
                       The property heureka is not allowed. An active Heureka
                       module is required.
+                    instance: payload
+                  - errorCode: invalid-request-data
+                    message: >-
+                      Country code value "SK" is defined more than once in
+                      ossVatLevels.
                     instance: payload
                   - errorCode: per-pricelist-prices-limit-exceeded
                     message: >-
@@ -10425,6 +10554,144 @@ paths:
                       description: Related category guid. Optional.
       parameters:
         - $ref: '#/components/parameters/DefaultContentType'
+  /api/categories/snapshot:
+    get:
+      responses:
+        '202':
+          description: Accepted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    additionalProperties: false
+                    required:
+                      - jobId
+                    properties:
+                      jobId:
+                        examples:
+                          - ad24xod
+                        description: token of job
+                        type: string
+                  errors:
+                    $ref: '#/components/schemas/Errors'
+                  metadata:
+                    $ref: '#/components/schemas/Metadata'
+        '400':
+          description: Bad Request
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type:
+                      - object
+                      - 'null'
+                  errors:
+                    $ref: '#/components/schemas/Errors'
+                  metadata:
+                    $ref: '#/components/schemas/Metadata'
+              example:
+                data: null
+                errors:
+                  - errorCode: invalid-parameter
+                    message: 'Unsupported query parameters found: visible'
+                    instance: query-params
+                metadata:
+                  requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type:
+                      - object
+                      - 'null'
+                  errors:
+                    $ref: '#/components/schemas/Errors'
+                  metadata:
+                    $ref: '#/components/schemas/Metadata'
+              example:
+                data: null
+                errors:
+                  - errorCode: required-webhook-registration
+                    message: >-
+                      Webhook for job:finished is not registered. Please
+                      register job:finished webhook.
+                    instance: job:finished
+                  - errorCode: too-many-enqueued-jobs
+                    message: Too many enqueued jobs, please try again later.
+                    instance: payload
+                metadata:
+                  requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type:
+                      - object
+                      - 'null'
+                  errors:
+                    $ref: '#/components/schemas/Errors'
+                  metadata:
+                    $ref: '#/components/schemas/Metadata'
+              example:
+                data: null
+                errors:
+                  - errorCode: duplicated-job-enqueued
+                    message: >-
+                      Job "categories-snapshot" with same parameters is already
+                      enqueued and waiting for process. Please try again, after
+                      job is done.
+                    instance: categories-snapshot
+                metadata:
+                  requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
+      summary: List of all categories
+      operationId: getListOfAllCategories
+      description: >-
+        Using this endpoint, you can get list of all product categories with
+        detailed info of each category (like in Product category detail
+        endpoint) asynchronously. See how [Asynchronous
+        requests](https://developers.shoptet.com/asynchronous-requests/) work on
+        our developer's portal.
+
+
+
+        Response will be in [jsonlines](https://jsonlines.org/) format with each
+        category taking one line of output file.
+
+
+
+        One category in response has the same format as product category detail
+        response. See [Category snapshot
+        schema](/shoptet-api/openapi/snapshot/categorysnapshot) for more
+        details.
+
+
+
+        All categories of the e-shop are included regardless of their
+        visibility, so the whole category tree can be rebuilt from `parentGuid`.
+        The endpoint takes no filters, same as the list of product categories.
+
+
+
+        Result file is compressed using GZIP.
+      tags:
+        - Categories
+      parameters:
+        - $ref: '#/components/parameters/DefaultContentType'
+      x-shoptet-snapshot-endpoint: true
+      x-shoptet-response-ref: '#/components/schemas/categorySnapshot'
   /api/categories/{categoryGuid}:
     get:
       responses:
@@ -22213,8 +22480,39 @@ paths:
                   - errors
                   - metadata
                 additionalProperties: false
+        '400':
+          description: Bad Request
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type:
+                      - object
+                      - 'null'
+                  errors:
+                    $ref: '#/components/schemas/Errors'
+                  metadata:
+                    $ref: '#/components/schemas/Metadata'
+              example:
+                data: null
+                errors:
+                  - errorCode: invalid-request-data
+                    message: Order with code 2018000012 already exists.
+                    instance: integration-call
+                  - errorCode: invalid-request-data
+                    message: >-
+                      Order with externalCode 123 already imported with code
+                      2018000012.
+                    instance: integration-call
+                  - errorCode: invalid-request-data
+                    message: Can not create order. Too many duplicate order numbers.
+                    instance: integration-call
+                metadata:
+                  requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
         '403':
-          description: Consumption tax module is not enabled
+          description: Forbidden
           content:
             application/json:
               schema:
@@ -22236,12 +22534,38 @@ paths:
                       It requires active consumptionTax module in eshop when
                       "consumptionTax" is present in order items data.
                     instance: consumptionTax
+                  - errorCode: missing-module
+                    message: Module "Sales channel" is not active.
+                    instance: salesChannel
+                metadata:
+                  requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
+        '404':
+          description: Not Found
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type:
+                      - object
+                      - 'null'
+                  errors:
+                    $ref: '#/components/schemas/Errors'
+                  metadata:
+                    $ref: '#/components/schemas/Metadata'
+              example:
+                data: null
+                errors:
+                  - errorCode: sales-channel-not-found
+                    message: >-
+                      Sales channel with GUID
+                      "0199bdfd-0979-71fb-85ce-e483c61d391b" not found.
+                    instance: salesChannelGuid
                 metadata:
                   requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
         '422':
-          description: >-
-            Consumption tax id not exists / not visible, sales channel not
-            allowed for order creation
+          description: Unprocessable Entity
           content:
             application/json:
               schema:
@@ -22264,6 +22588,11 @@ paths:
                   - errorCode: invalid-request-data
                     message: Consumption tax with id "2" is not visible.
                     instance: payload
+                  - errorCode: invalid-request-data
+                    message: >-
+                      Does not match the regex pattern
+                      ^[0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12}$
+                    instance: data.salesChannelGuid
                   - errorCode: sales-channel-type-invalid
                     message: >-
                       Sales channel "b57f91bb-e920-11e0-baa3-7dc668b75ca8" with
@@ -22772,6 +23101,36 @@ paths:
                     $ref: '#/components/schemas/Errors'
                   metadata:
                     $ref: '#/components/schemas/Metadata'
+        '400':
+          description: Bad Request
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type:
+                      - object
+                      - 'null'
+                  errors:
+                    $ref: '#/components/schemas/Errors'
+                  metadata:
+                    $ref: '#/components/schemas/Metadata'
+              example:
+                data: null
+                errors:
+                  - errorCode: invalid-parameter
+                    message: >-
+                      Invalid "orderCodes" parameter. Expected max. 50 elements,
+                      but 55 given.
+                    instance: orderCodes
+                  - errorCode: invalid-parameter
+                    message: >-
+                      Invalid "creationTimeFrom" parameter. Should be in ISO
+                      8601 format, e.g.: 2018-06-23T13:15:37%2B0200
+                    instance: creationTimeFrom
+                metadata:
+                  requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
         '403':
           description: Forbidden
           content:
@@ -22975,6 +23334,34 @@ paths:
                   - errorCode: too-many-enqueued-jobs
                     message: Too many enqueued jobs, please try again later.
                     instance: payload
+                  - errorCode: missing-module
+                    message: Module "Sales channel" is not active.
+                    instance: salesChannel
+                metadata:
+                  requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
+        '404':
+          description: Not Found
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type:
+                      - object
+                      - 'null'
+                  errors:
+                    $ref: '#/components/schemas/Errors'
+                  metadata:
+                    $ref: '#/components/schemas/Metadata'
+              example:
+                data: null
+                errors:
+                  - errorCode: sales-channel-not-found
+                    message: >-
+                      Sales channel with GUID
+                      "0199bdfd-0979-71fb-85ce-e483c61d391b" not found.
+                    instance: salesChannelGuid
                 metadata:
                   requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
         '409':
@@ -23001,6 +23388,29 @@ paths:
                       enqueued and waiting for process. Please try again, after
                       job is done.
                     instance: orders-snapshot
+                metadata:
+                  requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
+        '422':
+          description: Unprocessable Entity
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type:
+                      - object
+                      - 'null'
+                  errors:
+                    $ref: '#/components/schemas/Errors'
+                  metadata:
+                    $ref: '#/components/schemas/Metadata'
+              example:
+                data: null
+                errors:
+                  - errorCode: sales-channel-guid-invalid
+                    message: Sales channel GUID "not-a-guid" is not valid.
+                    instance: salesChannelGuid
                 metadata:
                   requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
       summary: List of all orders
@@ -23058,6 +23468,8 @@ paths:
 
         `productFlags`        | Item product flags
 
+        `paymentTransactions` | Payment transactions within the order
+
 
         Use `orderCodes` request parameter to get the list of specific orders.
         Order codes are separated by a comma. If you use this query parameter,
@@ -23072,9 +23484,10 @@ paths:
       parameters:
         - name: include
           in: query
-          description: |-
+          description: >-
             Optional parts of response. Available values are
-            `notes,images,shippingDetails,stockLocation,surchargeParameters`.
+
+            `notes,images,shippingDetails,stockLocation,surchargeParameters,productFlags,paymentTransactions`.
           schema:
             type: string
         - name: orderCodes
@@ -23113,14 +23526,6 @@ paths:
           schema:
             type: string
           example: b57f91bb-e920-11e0-baa3-7dc668b75ca8
-        - name: salesChannelGuid
-          in: query
-          description: >-
-            Purchase order filtering, according to sales channel GUID. Requires
-            the active `Sales channel` module.
-          schema:
-            type: string
-          example: 01987c3e-5f1a-7b2c-9d4e-6f7a8b9c0d1e
         - name: creationTimeFrom
           in: query
           description: |-
@@ -23201,6 +23606,16 @@ paths:
           schema:
             type: integer
           example: -1
+        - name: salesChannelGuid
+          in: query
+          description: >-
+            Purchase order filtering, according to sales channel GUID. Requires
+            the "Sales channel" module; without it
+
+            the request fails with `403 missing-module`.
+          example: 0199bdfd-0979-71fb-85ce-e483c61d391b
+          schema:
+            type: string
         - $ref: '#/components/parameters/DefaultContentType'
       x-shoptet-snapshot-endpoint: true
       x-shoptet-response-ref: '#/components/schemas/orderSnapshot'
@@ -23394,11 +23809,15 @@ paths:
             default: false
         - name: suppressSmsSending
           in: query
-          description: Suppress sending the linked information SMS messages.
+          description: >-
+            Controls sending of the linked information SMS messages. When
+            omitted, the automatic SMS setting of the
+
+            target status decides. `false` sends the SMS regardless of that
+            setting, `true` suppresses it.
           example: true
           schema:
             type: boolean
-            default: false
         - $ref: '#/components/parameters/DefaultContentType'
       requestBody:
         content:
@@ -23456,6 +23875,29 @@ paths:
                   - errors
                   - metadata
                 additionalProperties: false
+        '404':
+          description: Not Found
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type:
+                      - object
+                      - 'null'
+                  errors:
+                    $ref: '#/components/schemas/Errors'
+                  metadata:
+                    $ref: '#/components/schemas/Metadata'
+              example:
+                data: null
+                errors:
+                  - errorCode: order-not-found
+                    message: Order "2018000012" not found.
+                    instance: '2018000012'
+                metadata:
+                  requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
       summary: Order detail
       operationId: getOrderDetail
       description: >-
@@ -23759,60 +24201,140 @@ paths:
                     instance: payload
                 metadata:
                   requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
+        '422':
+          description: >-
+            Mandatory field of the e-shop would be emptied / delivery address
+            inconsistent
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type:
+                      - object
+                      - 'null'
+                  errors:
+                    $ref: '#/components/schemas/Errors'
+                  metadata:
+                    $ref: '#/components/schemas/Metadata'
+              example:
+                data: null
+                errors:
+                  - errorCode: invalid-request-data
+                    message: >-
+                      Field "billingAddress.companyId" is required in this
+                      eshop.
+                    instance: payload
+                  - errorCode: invalid-request-data
+                    message: >-
+                      Field "deliveryAddress" must be set when "addressesEqual"
+                      is false.
+                    instance: payload
+                  - errorCode: invalid-request-data
+                    message: Delivery address must be empty but field "street" is set.
+                    instance: payload
+                metadata:
+                  requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
       summary: Order head change
       operationId: updateOrderHead
-      description: |-
+      description: >-
         You can change basic info (head) of order with this method.
+
+
+        Mandatory fields configured in the e-shop are validated against the
+        order
+
+        state after the update. When the e-shop does not require company
+
+        information for every order, you can turn a company order into a private
+
+        customer one by sending `billingAddress.company`,
+        `billingAddress.companyId`
+
+        and `billingAddress.vatId` as `null` in one request, even if some of
+        them
+
+        are configured as mandatory. Clearing only one of them while another
+        stays
+
+        filled is still rejected with 422.
+
 
         **Please note following rules**
 
+
         - `email` .. maxLength 100 characters
+
 
         - `phone` .. maxLength 32 characters
 
+
         - `billingAddress.company` .. maxLength 255 characters
+
 
         - `billingAddress.fullName` .. maxLength 255 characters
 
+
         - `billingAddress.street` .. maxLength 255 characters
+
 
         - `billingAddress.houseNumber` .. maxLength 255 characters
 
+
         - `billingAddress.city` .. maxLength 255 characters
+
 
         - `billingAddress.district` .. maxLength 255 characters
 
+
         - `billingAddress.additional` .. maxLength 255 characters
+
 
         - `billingAddress.zip` .. maxLength 255 characters
 
+
         - `billingAddress.regionName` .. maxLength 255 characters
+
 
         - `billingAddress.regionShortcut` .. maxLength 255 characters
 
+
         - `billingAddress.companyId` .. maxLength 18 characters
+
 
         - `billingAddress.vatId` .. maxLength 16 characters
 
+
         - `billingAddress.taxId` .. maxLength 16 characters
+
 
         - `deliveryAddress.company` .. maxLength 255 characters
 
+
         - `deliveryAddress.fullName` .. maxLength 255 characters
+
 
         - `deliveryAddress.street` .. maxLength 255 characters
 
+
         - `deliveryAddress.houseNumber` .. maxLength 255 characters
+
 
         - `deliveryAddress.city` .. maxLength 255 characters
 
+
         - `deliveryAddress.district` .. maxLength 255 characters
+
 
         - `deliveryAddress.additional` .. maxLength 255 characters
 
+
         - `deliveryAddress.zip` .. maxLength 255 characters
 
+
         - `deliveryAddress.regionName` .. maxLength 255 characters
+
 
         - `deliveryAddress.regionShortcut` .. maxLength 255 characters
       tags:
@@ -26800,9 +27322,7 @@ paths:
                                   examples:
                                     - true
                                 generateProofPayment:
-                                  type:
-                                    - boolean
-                                    - 'null'
+                                  type: boolean
                                   description: >-
                                     proof of payment is generated in this
                                     status.
@@ -26926,7 +27446,7 @@ paths:
                               examples:
                                 - '201800001'
                             changeTime:
-                              $ref: '#/components/schemas/typeDateTimeNullable'
+                              $ref: '#/components/schemas/typeDateTime'
                               description: >-
                                 date and time when the event happened. ISO 8601
                                 format (`2017-12-12T22:08:01+0100`).
@@ -27045,15 +27565,15 @@ paths:
                               examples:
                                 - 26/BIL
                             amount:
-                              $ref: '#/components/schemas/typeAmountNullable'
+                              $ref: '#/components/schemas/typeAmount'
                               description: amount ordered
                               examples:
-                                - '50'
+                                - '50.000'
                             amountCompleted:
-                              $ref: '#/components/schemas/typePositiveAmountNullable'
+                              $ref: '#/components/schemas/typePositiveAmount'
                               description: amount of completed product
                               examples:
-                                - 1
+                                - '1.000'
                       paginator:
                         $ref: '#/components/schemas/paginator'
                   errors:
@@ -27412,6 +27932,71 @@ paths:
       parameters:
         - $ref: '#/components/parameters/DefaultContentType'
   /api/orders/gifts/{id}:
+    get:
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    additionalProperties: false
+                    required:
+                      - gift
+                    properties:
+                      gift:
+                        $ref: '#/components/schemas/orderGift'
+                  errors:
+                    $ref: '#/components/schemas/Errors'
+                  metadata:
+                    $ref: '#/components/schemas/Metadata'
+                required:
+                  - data
+                  - errors
+                  - metadata
+                additionalProperties: false
+        '404':
+          description: Not Found
+          content:
+            application/json:
+              example:
+                data: null
+                errors:
+                  - errorCode: order-gift-not-found
+                    message: Order gift with id "2" not found
+                    instance: '2'
+                metadata:
+                  requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
+              schema:
+                type: object
+                properties:
+                  data:
+                    type:
+                      - object
+                      - 'null'
+                  errors:
+                    $ref: '#/components/schemas/Errors'
+                  metadata:
+                    $ref: '#/components/schemas/Metadata'
+      summary: Detail of order gift
+      operationId: getOrderGiftDetail
+      description: >-
+        Returns a single order gift by its primary key, with the same fields as
+        an item of the order gifts list.
+      tags:
+        - Order gifts
+      parameters:
+        - name: id
+          in: path
+          description: ID of gift
+          required: true
+          example: 4
+          schema:
+            type: integer
+        - $ref: '#/components/parameters/DefaultContentType'
     delete:
       responses:
         '200':
@@ -27420,10 +28005,7 @@ paths:
             application/json:
               example:
                 data: null
-                errors:
-                  - errorCode: example-error-code
-                    message: Example error message
-                    instance: instance
+                errors: []
                 metadata:
                   requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
               schema:
@@ -27443,6 +28025,52 @@ paths:
                   - errors
                   - metadata
                 additionalProperties: false
+        '404':
+          description: Not Found
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type:
+                      - object
+                      - 'null'
+                  errors:
+                    $ref: '#/components/schemas/Errors'
+                  metadata:
+                    $ref: '#/components/schemas/Metadata'
+              example:
+                data: null
+                errors:
+                  - errorCode: invalid-request-data
+                    message: Order gift with id "4" not found
+                    instance: '4'
+                metadata:
+                  requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
+        '422':
+          description: Unprocessable Entity
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type:
+                      - object
+                      - 'null'
+                  errors:
+                    $ref: '#/components/schemas/Errors'
+                  metadata:
+                    $ref: '#/components/schemas/Metadata'
+              example:
+                data: null
+                errors:
+                  - errorCode: invalid-request-data
+                    message: Error while deleting order gift!
+                    instance: request
+                metadata:
+                  requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
       summary: Delete order gift
       operationId: deleteOrderGift
       description: Delete order gift item by primary key.
@@ -27657,7 +28285,10 @@ paths:
                           properties:
                             code:
                               type: string
-                              description: variant code (product)
+                              description: >-
+                                invoice number. Caution! This does not have to
+                                be just a number, it can also contain letters, a
+                                dash, etc.
                               examples:
                                 - '2015000001'
                             varSymbol:
@@ -28185,6 +28816,13 @@ paths:
           description: ''
           required: true
           example: '2018000004'
+          schema:
+            type: string
+        - name: include
+          in: query
+          description: Sections to include
+          required: false
+          example: surchargeParameters
           schema:
             type: string
         - $ref: '#/components/parameters/DefaultContentType'
@@ -29234,6 +29872,7 @@ paths:
                     additionalProperties: false
                     required:
                       - proformaInvoices
+                      - paginator
                     properties:
                       proformaInvoices:
                         type: array
@@ -31312,6 +31951,40 @@ paths:
                   - errors
                   - metadata
                 additionalProperties: false
+        '400':
+          description: Bad Request
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type:
+                      - object
+                      - 'null'
+                  errors:
+                    $ref: '#/components/schemas/Errors'
+                  metadata:
+                    $ref: '#/components/schemas/Metadata'
+              example:
+                data: null
+                errors:
+                  - errorCode: missing-parameter
+                    message: Missing "from" parameter.
+                    instance: from
+                  - errorCode: invalid-parameter
+                    message: >-
+                      Invalid "from" parameter. Should be in ISO 8601 format,
+                      e.g.: 2018-06-23T13:15:37%2B0200
+                    instance: from
+                  - errorCode: invalid-parameter
+                    message: Invalid "from" parameter. Guaranteed history is 30 days.
+                    instance: from
+                  - errorCode: invalid-parameter
+                    message: Invalid "changeType" parameter value "create".
+                    instance: changeType
+                metadata:
+                  requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
       summary: Last proof payments changes
       operationId: getLastProofPaymentsChanges
       description: >-
@@ -31533,7 +32206,12 @@ paths:
           example: P--2017200011-1
           schema:
             type: string
-        - $ref: '#/components/parameters/DefaultItemsPerPageParameter'
+        - name: itemsPerPage
+          in: query
+          description: Returned items per page. Default value is 20. Max value is 100.
+          example: 50
+          schema:
+            type: integer
         - $ref: '#/components/parameters/DefaultPageParameter'
         - $ref: '#/components/parameters/DefaultContentType'
   /api/credit-notes/snapshot:
@@ -33782,7 +34460,10 @@ paths:
                           properties:
                             code:
                               type: string
-                              description: variant code (product)
+                              description: >-
+                                delivery note number. Caution! This does not
+                                have to be just a number, it can also contain
+                                letters, a dash, etc.
                               examples:
                                 - '00000018'
                             isValid:
@@ -33998,9 +34679,29 @@ paths:
         detail response. See [Delivery note snapshot
         schema](/shoptet-api/openapi/snapshot/deliverynotesnapshot) for more
         details.
+
+
+
+        This endpoint has several sections, which are only sent when requested
+        in the `include` parameter (see [Section on
+        demand](#section/basic-principles/section-on-demand)).
+
+
+
+        Value                 | Section
+
+        ---                   | ---
+
+        `surchargeParameters` | Item surcharge parameters
       tags:
         - Delivery notes
       parameters:
+        - name: include
+          in: query
+          description: Sections to include
+          example: surchargeParameters
+          schema:
+            type: string
         - name: creationTimeFrom
           in: query
           description: Export delivery notes created after date
@@ -35996,6 +36697,109 @@ paths:
       description: ''
       tags:
         - Suppliers
+      parameters:
+        - name: guid
+          in: path
+          description: supplier GUID
+          required: true
+          example: 1e3f3f3f-3f3f-63ca-b93f-02423f1f0005
+          schema:
+            type: string
+        - $ref: '#/components/parameters/DefaultContentType'
+    patch:
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/supplier'
+                  errors:
+                    $ref: '#/components/schemas/Errors'
+                  metadata:
+                    $ref: '#/components/schemas/Metadata'
+                required:
+                  - data
+                  - errors
+                  - metadata
+                additionalProperties: false
+        '404':
+          description: Not Found
+          content:
+            application/json:
+              example:
+                data: null
+                errors:
+                  - errorCode: supplier-not-found
+                    message: Supplier "1e3f3f3f-3f3f-63ca-b93f-02423f1f0005" not found.
+                    instance: 1e3f3f3f-3f3f-63ca-b93f-02423f1f0005
+                metadata:
+                  requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
+              schema:
+                type: object
+                properties:
+                  data:
+                    type:
+                      - object
+                      - 'null'
+                  errors:
+                    $ref: '#/components/schemas/Errors'
+                  metadata:
+                    $ref: '#/components/schemas/Metadata'
+        '422':
+          description: Unprocessable Entity
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type:
+                      - object
+                      - 'null'
+                  errors:
+                    $ref: '#/components/schemas/Errors'
+                  metadata:
+                    $ref: '#/components/schemas/Metadata'
+              example:
+                data: null
+                errors:
+                  - errorCode: invalid-request-data
+                    message: The property name is required
+                    instance: data
+                metadata:
+                  requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
+      summary: Update of supplier
+      operationId: updateSupplier
+      description: >-
+        Update a supplier. The returned `guid` can be used as `supplierGuid` in
+        the product endpoints. Supplier names are not unique.
+      tags:
+        - Suppliers
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - data
+              properties:
+                data:
+                  type: object
+                  additionalProperties: false
+                  required:
+                    - name
+                  properties:
+                    name:
+                      type: string
+                      minLength: 1
+                      maxLength: 255
+                      description: Supplier name. Duplicate names are allowed.
+                      examples:
+                        - Willy Wonka
       parameters:
         - name: guid
           in: path
@@ -56293,6 +57097,150 @@ components:
             vatId. (can be `null`)
           examples:
             - CZ289324675
+    billingAddressWithPeppolId:
+      type: object
+      additionalProperties: false
+      required:
+        - company
+        - fullName
+        - street
+        - houseNumber
+        - city
+        - district
+        - additional
+        - zip
+        - countryCode
+        - regionName
+        - regionShortcut
+        - companyId
+        - taxId
+        - vatId
+        - peppolEndpointId
+      properties:
+        company:
+          type:
+            - string
+            - 'null'
+          description: name of purchaser''s company (or `null`)
+          examples:
+            - Shoptet s.r.o.
+        fullName:
+          type:
+            - string
+            - 'null'
+          description: name of purchaser (or `null`)
+          examples:
+            - John Doe
+        street:
+          type:
+            - string
+            - 'null'
+          description: street of purchaser (or `null`)
+          examples:
+            - French
+        houseNumber:
+          type:
+            - string
+            - 'null'
+          description: street number (or `null`)
+          examples:
+            - '123'
+        city:
+          type:
+            - string
+            - 'null'
+          description: city/town (village) (or `null`)
+          examples:
+            - Praha 2
+        district:
+          type:
+            - string
+            - 'null'
+          description: county (or `null`)
+          examples:
+            - Praha 2
+        additional:
+          type:
+            - string
+            - 'null'
+          description: additional address information (or `null`)
+          examples:
+            - 4. floor
+        zip:
+          type:
+            - string
+            - 'null'
+          description: ZIP or postal code (or `null`)
+          examples:
+            - 120 00
+        countryCode:
+          type:
+            - string
+            - 'null'
+          description: two-character ISO 3166-1 alpha-2 country code (or `null`)
+          examples:
+            - CZ
+        regionName:
+          type:
+            - string
+            - 'null'
+          description: region name (or `null`)
+          examples:
+            - Capital city
+        regionShortcut:
+          type:
+            - string
+            - 'null'
+          description: region abbreviation (or `null`)
+          examples:
+            - CC
+        companyId:
+          type:
+            - string
+            - 'null'
+          description: Company registration number. (can be `null`)
+          examples:
+            - '12345678'
+        vatId:
+          type:
+            - string
+            - 'null'
+          description: VAT identification number. (can be `null`)
+          examples:
+            - CZ289324675
+        vatIdValidationStatus:
+          enum:
+            - unverified
+            - verified
+            - waiting
+            - null
+          description: >-
+            Info, whether VAT ID has been verified, enum [`unverified`,
+            `verified`, `waiting`]
+          examples:
+            - verified
+        taxId:
+          type:
+            - string
+            - 'null'
+          description: >-
+            TAX identification number. For Czech address, taxId is same as
+            vatId. (can be `null`)
+          examples:
+            - CZ289324675
+        peppolEndpointId:
+          type:
+            - string
+            - 'null'
+          description: >-
+            Buyer's Peppol ID (`scheme:value`), the buyer's electronic address
+            for e-invoices, as stored on the document. Billing data like
+            `vatId`, not a sending status: it is returned whether or not the
+            document was sent, also with the module `peppol` off, and may differ
+            from the ID a sent e-invoice went to. For a Slovak buyer it is
+            `0245:` + DIČ. Read-only. (can be `null`)
+          examples:
+            - '0245:2020202020'
     billingAddressCustomer:
       type: object
       additionalProperties: false
@@ -61724,7 +62672,7 @@ components:
             - '2015000170'
         issueDate:
           $ref: '#/components/schemas/typeDateTimeNullable'
-          description: Linked to invoice code (can be `null`)
+          description: issue date of the proof payment (can be `null`)
         billFullName:
           type:
             - string
@@ -61792,6 +62740,7 @@ components:
         - billCountryCode
         - billRegionName
         - billRegionShortcut
+        - billPeppolEndpointId
         - vatId
         - taxId
         - companyId
@@ -61949,6 +62898,19 @@ components:
           description: region abbreviation on the bil (can be `null`)
           examples:
             - CC
+        billPeppolEndpointId:
+          type:
+            - string
+            - 'null'
+          description: >-
+            Buyer's Peppol ID (`scheme:value`), the buyer's electronic address
+            for e-invoices, as stored on the document. Billing data like
+            `vatId`, not a sending status: it is returned whether or not the
+            document was sent, also with the module `peppol` off, and may differ
+            from the ID a sent e-invoice went to. For a Slovak buyer it is
+            `0245:` + DIČ. Read-only. (can be `null`)
+          examples:
+            - '0245:2020202020'
         vatId:
           type:
             - string
@@ -62124,7 +63086,7 @@ components:
             VAT mode, can be null, for possible values see [VAT
             modes](#section/code-lists/vat-modes) code list
           examples:
-            - normal
+            - Normal
         invoicingExchangeRate:
           $ref: '#/components/schemas/typeExchangeRate'
     proofPaymentsForInvoice:
@@ -63713,8 +64675,8 @@ components:
             - -1
           description: >-
             Order source id. Optional. If not indicated, no source will be used
-            (null). If `sourceId` is positive, `cashDeskOnly` must also be set
-            to `true`, otherwise if `sourceId` is negative, `cashDeskOnly` must
+            (null). If `sourceId` is positive, `cashDeskOrder` must also be set
+            to `true`, otherwise if `sourceId` is negative, `cashDeskOrder` must
             be set to `false`, otherwise error will be returned. Current
             possible values of `sourceId` can be determined by calling the list
             of order sources endpoint, but marketplace sources are not supported
@@ -64823,7 +65785,9 @@ components:
       properties:
         code:
           type: string
-          description: variant code (product)
+          description: >-
+            delivery note number. Caution! This does not have to be just a
+            number, it can also contain letters, a dash, etc.
           examples:
             - '00000018'
         isValid:
@@ -64857,7 +65821,7 @@ components:
           $ref: '#/components/schemas/typeDateTimeNullable'
           description: date of last change, in ISO 8601 format
         billingAddress:
-          $ref: '#/components/schemas/billingAddress'
+          $ref: '#/components/schemas/billingAddressWithPeppolId'
           description: invoicing address
         deliveryAddress:
           $ref: '#/components/schemas/address'
@@ -64912,7 +65876,9 @@ components:
       properties:
         code:
           type: string
-          description: variant code (product) (can be `null`)
+          description: >-
+            credit note number. Caution! This does not have to be just a number,
+            it can also contain letters, a dash, etc.
           examples:
             - '00000008'
         isValid:
@@ -64996,7 +65962,7 @@ components:
             - $ref: '#/components/schemas/billingMethod'
             - type: 'null'
         billingAddress:
-          $ref: '#/components/schemas/billingAddress'
+          $ref: '#/components/schemas/billingAddressWithPeppolId'
           description: invoicing address
         deliveryAddress:
           $ref: '#/components/schemas/address'
@@ -65141,7 +66107,7 @@ components:
             - $ref: '#/components/schemas/billingMethod'
             - type: 'null'
         billingAddress:
-          $ref: '#/components/schemas/billingAddress'
+          $ref: '#/components/schemas/billingAddressWithPeppolId'
           description: invoicing address
         deliveryAddress:
           $ref: '#/components/schemas/address'
@@ -65210,12 +66176,16 @@ components:
         - items
         - documentRemark
         - vatPayer
+        - vatMode
+        - proofPayments
         - paid
       additionalProperties: false
       properties:
         code:
           type: string
-          description: variant code (product)
+          description: >-
+            invoice number. Caution! This does not have to be just a number, it
+            can also contain letters, a dash, etc.
           examples:
             - '2015000001'
         isValid:
@@ -65278,7 +66248,7 @@ components:
             - $ref: '#/components/schemas/billingMethod'
             - type: 'null'
         billingAddress:
-          $ref: '#/components/schemas/billingAddress'
+          $ref: '#/components/schemas/billingAddressWithPeppolId'
           description: invoicing address
         deliveryAddress:
           $ref: '#/components/schemas/address'
@@ -65702,6 +66672,12 @@ components:
             - cs
       allOf:
         - $ref: '#/components/schemas/categoryUpdate'
+    categorySnapshot:
+      title: Category
+      x-tags:
+        - Snapshot
+      allOf:
+        - $ref: '#/components/schemas/category'
     categoryProductPriorityBatchUpdate:
       title: Category product priority update
       x-tags:
