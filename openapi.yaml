@@ -1,19 +1,8 @@
 openapi: 3.1.0
 info:
   title: Shoptet API
-  version: 824d7ab
+  version: 762dfdb
   description: >-
-    Created in cooperation with the Ministry of Industry and Trade of the Czech
-
-    Republic within the "The Country for the Future" programme.
-
-
-    <img src="https://www.mzv.cz/public/fe/30/dd/3705578_2234497__867990_sm.png"
-
-    />
-
-
-
     This documentation provides information about the interface for developers
 
     who would like to gain access to Shoptet
@@ -1346,11 +1335,11 @@ info:
     discount | no
 
     salesChannel:create | Sales channel create event | GUID of sales channel |
-    no
+    yes
 
     salesChannel:update | Sales channel update event, including a connected,
     changed or disconnected custom domain of an online store | GUID of sales
-    channel | no
+    channel | yes
 
     salesChannel:delete | Sales channel delete event | GUID of sales channel |
     no
@@ -2247,6 +2236,11 @@ tags:
       Amounts in `price` are always in CZK, as price strings with two decimals.
       A sale in another currency also carries `sourceCurrency` with the original
       amount and the exchange rate used.
+  - name: Peppol
+    description: |-
+      Documents Shoptet sends as e-invoices over the Peppol network (eFaktúra,
+      Slovak e-invoicing) and where each of them stands. The same e-invoice
+      record is returned on the document itself with `include=peppol`.
   - name: Proof payments
     description: |-
       The code (`code`) is the proof payments identifier. Although this is
@@ -2457,9 +2451,9 @@ tags:
       `order`, `product`, `invoice`, `creditNote`, `deliveryNote` and
       `proformaInvoice` events, so it is richer than a default GET response for
       those entities. The remaining payload-supported entities (`article`,
-      `brand`, `category`, `customer`, `discountCoupon`, `proofPayment`,
-      `quantityDiscount`, `sectionArticle`) are fetched without any `include`
-      parameters.
+      `brand`, `category`, `customer`, `discountCoupon`, `pricelist`,
+      `proofPayment`, `quantityDiscount`, `salesChannel`, `sectionArticle`) are
+      fetched without any `include` parameters.
 
       Some events carry a payload that is only a documented subset of an
       endpoint response rather than the whole of it. For example
@@ -19727,11 +19721,15 @@ paths:
                         Sales channels the price list serves. The list replaces
                         the current assignment rather than adding to it, so an
                         empty array detaches the price list from every channel.
-                        Accepts channels of type `online_store`, `in_store` and
-                        `marketplace`; a `system` channel is an integration such
-                        as Heureka or Aukro and is rejected. Each channel may be
-                        listed at most once; naming the same guid twice is
-                        rejected rather than resolved to one of the two values.
+                        A channel of type `online_store` whose default (primary)
+                        price list this is cannot be left out: make another
+                        price list its default first, otherwise the request is
+                        rejected. Accepts channels of type `online_store`,
+                        `in_store` and `marketplace`; a `system` channel is an
+                        integration such as Heureka or Aukro and is rejected.
+                        Each channel may be listed at most once; naming the same
+                        guid twice is rejected rather than resolved to one of
+                        the two values.
                       items:
                         $ref: '#/components/schemas/priceListSalesChannelAssignment'
       parameters:
@@ -21610,12 +21608,11 @@ paths:
             to `deleted` when it has no tracking number. When the shipment
             status automation maps that status to an order status that issues
             documents (for example a credit note), none of them is queued for
-            sending over Peppol, and an invoice issued automatically stays open
-            instead of being closed for sending. The order history names each
-            document that would otherwise have been sent or waited to be sent. A
-            later `canceled` reported by the carrier comes through another call
-            and is not covered. `true` on a shop without the module `peppol`
-            returns 403.
+            sending over Peppol. The order history names each document that
+            would otherwise have been sent or waited to be sent. A later
+            `canceled` reported by the carrier comes through another call and is
+            not covered. `true` on a shop without the module `peppol` returns
+            403.
           example: true
           schema:
             type: boolean
@@ -22213,11 +22210,10 @@ paths:
             Do not send the documents this call creates as e-invoices
             (e-Faktúra). Documents are created when the shipment status
             automation moves an order of a closed shipment to a status that
-            issues them: none of them is queued for sending over Peppol, and an
-            invoice issued automatically stays open instead of being closed for
-            sending. The order history names each document that would otherwise
-            have been sent or waited to be sent. `true` on a shop without the
-            module `peppol` returns 403.
+            issues them: none of them is queued for sending over Peppol. The
+            order history names each document that would otherwise have been
+            sent or waited to be sent. `true` on a shop without the module
+            `peppol` returns 403.
           example: true
           schema:
             type: boolean
@@ -23269,13 +23265,11 @@ paths:
           in: query
           description: >-
             Do not send the documents this call creates as e-invoices
-            (e-Faktúra): none of them is queued for sending over Peppol, and an
-            invoice the new order's status issues automatically stays open
-            instead of being closed for sending. The order history names each
-            document that would otherwise have been sent or waited to be sent.
-            Unlike `suppressDocumentGeneration`, the documents are still
-            created; a later status change follows its own call. `true` on a
-            shop without the module `peppol` returns 403.
+            (e-Faktúra): none of them is queued for sending over Peppol. The
+            order history names each document that would otherwise have been
+            sent or waited to be sent. Unlike `suppressDocumentGeneration`, the
+            documents are still created; a later status change follows its own
+            call. `true` on a shop without the module `peppol` returns 403.
           example: true
           schema:
             type: boolean
@@ -24017,6 +24011,38 @@ paths:
 
 
 
+        When the e-shop synchronizes documents with orders and the change would
+        alter an invoice or a
+
+        proof payment that was handed over to eFaktúra or registered in EET, the
+        order change is saved but
+
+        that document stays as it was handed over. The request still succeeds,
+        and the `errors` array gets
+
+        one entry per such document with the code `document-not-synchronized`.
+        Correct the document with a
+
+        credit note or a new invoice. Example:
+
+
+
+        ```
+
+
+        "errors": [
+            {
+                "errorCode": "document-not-synchronized",
+                "message": "Invoice \"2017100011\" was not synchronized with order \"2017000039\" because it was handed over to EET.",
+                "instance": "2017100011"
+            }
+        ]
+
+
+        ```
+
+
+
         If at least one order code is processed successfully, the response code
         is `200`. If all the order codes are 
 
@@ -24067,13 +24093,12 @@ paths:
           in: query
           description: >-
             Do not send the documents this call creates as e-invoices
-            (e-Faktúra): none of them is queued for sending over Peppol, and an
-            invoice the call issues automatically stays open instead of being
-            closed for sending. The order history names each document that would
-            otherwise have been sent or waited to be sent. Unlike
-            `suppressDocumentGeneration`, the documents are still created. It
-            applies to every order of the request. `true` on a shop without the
-            module `peppol` returns 403 and no order changes.
+            (e-Faktúra): none of them is queued for sending over Peppol. The
+            order history names each document that would otherwise have been
+            sent or waited to be sent. Unlike `suppressDocumentGeneration`, the
+            documents are still created. It applies to every order of the
+            request. `true` on a shop without the module `peppol` returns 403
+            and no order changes.
           example: true
           schema:
             type: boolean
@@ -24597,6 +24622,38 @@ paths:
 
 
         - `deliveryAddress.regionShortcut` .. maxLength 255 characters
+
+
+
+        When the e-shop synchronizes documents with orders and the change would
+        alter an invoice or a
+
+        proof payment that was handed over to eFaktúra or registered in EET, the
+        order change is saved but
+
+        that document stays as it was handed over. The request still succeeds,
+        and the `errors` array gets
+
+        one entry per such document with the code `document-not-synchronized`.
+        Correct the document with a
+
+        credit note or a new invoice. Example:
+
+
+
+        ```
+
+
+        "errors": [
+            {
+                "errorCode": "document-not-synchronized",
+                "message": "Invoice \"2017100011\" was not synchronized with order \"2017000039\" because it was handed over to EET.",
+                "instance": "2017100011"
+            }
+        ]
+
+
+        ```
       tags:
         - Orders
       parameters:
@@ -25016,7 +25073,36 @@ paths:
                   requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
       summary: Order item add
       operationId: createOrderItem
-      description: ''
+      description: >-
+        When the e-shop synchronizes documents with orders and the change would
+        alter an invoice or a
+
+        proof payment that was handed over to eFaktúra or registered in EET, the
+        order change is saved but
+
+        that document stays as it was handed over. The request still succeeds,
+        and the `errors` array gets
+
+        one entry per such document with the code `document-not-synchronized`.
+        Correct the document with a
+
+        credit note or a new invoice. Example:
+
+
+
+        ```
+
+
+        "errors": [
+            {
+                "errorCode": "document-not-synchronized",
+                "message": "Invoice \"2017100011\" was not synchronized with order \"2017000039\" because it was handed over to EET.",
+                "instance": "2017100011"
+            }
+        ]
+
+
+        ```
       tags:
         - Order items
       parameters:
@@ -25462,7 +25548,36 @@ paths:
                   requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
       summary: Order item change
       operationId: updateOrderItem
-      description: ''
+      description: >-
+        When the e-shop synchronizes documents with orders and the change would
+        alter an invoice or a
+
+        proof payment that was handed over to eFaktúra or registered in EET, the
+        order change is saved but
+
+        that document stays as it was handed over. The request still succeeds,
+        and the `errors` array gets
+
+        one entry per such document with the code `document-not-synchronized`.
+        Correct the document with a
+
+        credit note or a new invoice. Example:
+
+
+
+        ```
+
+
+        "errors": [
+            {
+                "errorCode": "document-not-synchronized",
+                "message": "Invoice \"2017100011\" was not synchronized with order \"2017000039\" because it was handed over to EET.",
+                "instance": "2017100011"
+            }
+        ]
+
+
+        ```
       tags:
         - Order items
       parameters:
@@ -25495,10 +25610,9 @@ paths:
             Do not send the documents this call creates as e-invoices
             (e-Faktúra). Documents are created when the update completes the
             order and the order moves to its completed status: none of them is
-            queued for sending over Peppol, and an invoice issued automatically
-            stays open instead of being closed for sending. The order history
-            names each document that would otherwise have been sent or waited to
-            be sent. `true` on a shop without the module `peppol` returns 403.
+            queued for sending over Peppol. The order history names each
+            document that would otherwise have been sent or waited to be sent.
+            `true` on a shop without the module `peppol` returns 403.
           example: true
           schema:
             type: boolean
@@ -25800,7 +25914,36 @@ paths:
                   requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
       summary: Order item delete
       operationId: deleteOrderItem
-      description: ''
+      description: >-
+        When the e-shop synchronizes documents with orders and the change would
+        alter an invoice or a
+
+        proof payment that was handed over to eFaktúra or registered in EET, the
+        order change is saved but
+
+        that document stays as it was handed over. The request still succeeds,
+        and the `errors` array gets
+
+        one entry per such document with the code `document-not-synchronized`.
+        Correct the document with a
+
+        credit note or a new invoice. Example:
+
+
+
+        ```
+
+
+        "errors": [
+            {
+                "errorCode": "document-not-synchronized",
+                "message": "Invoice \"2017100011\" was not synchronized with order \"2017000039\" because it was handed over to EET.",
+                "instance": "2017100011"
+            }
+        ]
+
+
+        ```
       tags:
         - Order items
       parameters:
@@ -26048,7 +26191,36 @@ paths:
                 additionalProperties: false
       summary: Order payment add
       operationId: createOrderPayment
-      description: ''
+      description: >-
+        When the e-shop synchronizes documents with orders and the change would
+        alter an invoice or a
+
+        proof payment that was handed over to eFaktúra or registered in EET, the
+        order change is saved but
+
+        that document stays as it was handed over. The request still succeeds,
+        and the `errors` array gets
+
+        one entry per such document with the code `document-not-synchronized`.
+        Correct the document with a
+
+        credit note or a new invoice. Example:
+
+
+
+        ```
+
+
+        "errors": [
+            {
+                "errorCode": "document-not-synchronized",
+                "message": "Invoice \"2017100011\" was not synchronized with order \"2017000039\" because it was handed over to EET.",
+                "instance": "2017100011"
+            }
+        ]
+
+
+        ```
       tags:
         - Order payment
       parameters:
@@ -26176,7 +26348,36 @@ paths:
                 additionalProperties: false
       summary: Order payment update
       operationId: updateOrderPayment
-      description: ''
+      description: >-
+        When the e-shop synchronizes documents with orders and the change would
+        alter an invoice or a
+
+        proof payment that was handed over to eFaktúra or registered in EET, the
+        order change is saved but
+
+        that document stays as it was handed over. The request still succeeds,
+        and the `errors` array gets
+
+        one entry per such document with the code `document-not-synchronized`.
+        Correct the document with a
+
+        credit note or a new invoice. Example:
+
+
+
+        ```
+
+
+        "errors": [
+            {
+                "errorCode": "document-not-synchronized",
+                "message": "Invoice \"2017100011\" was not synchronized with order \"2017000039\" because it was handed over to EET.",
+                "instance": "2017100011"
+            }
+        ]
+
+
+        ```
       tags:
         - Order payment
       parameters:
@@ -26301,7 +26502,36 @@ paths:
                 additionalProperties: false
       summary: Order shipping add
       operationId: addOrderShipping
-      description: ''
+      description: >-
+        When the e-shop synchronizes documents with orders and the change would
+        alter an invoice or a
+
+        proof payment that was handed over to eFaktúra or registered in EET, the
+        order change is saved but
+
+        that document stays as it was handed over. The request still succeeds,
+        and the `errors` array gets
+
+        one entry per such document with the code `document-not-synchronized`.
+        Correct the document with a
+
+        credit note or a new invoice. Example:
+
+
+
+        ```
+
+
+        "errors": [
+            {
+                "errorCode": "document-not-synchronized",
+                "message": "Invoice \"2017100011\" was not synchronized with order \"2017000039\" because it was handed over to EET.",
+                "instance": "2017100011"
+            }
+        ]
+
+
+        ```
       tags:
         - Order shipping
       parameters:
@@ -26426,7 +26656,36 @@ paths:
                 additionalProperties: false
       summary: Order shipping update
       operationId: updateOrderShipping
-      description: ''
+      description: >-
+        When the e-shop synchronizes documents with orders and the change would
+        alter an invoice or a
+
+        proof payment that was handed over to eFaktúra or registered in EET, the
+        order change is saved but
+
+        that document stays as it was handed over. The request still succeeds,
+        and the `errors` array gets
+
+        one entry per such document with the code `document-not-synchronized`.
+        Correct the document with a
+
+        credit note or a new invoice. Example:
+
+
+
+        ```
+
+
+        "errors": [
+            {
+                "errorCode": "document-not-synchronized",
+                "message": "Invoice \"2017100011\" was not synchronized with order \"2017000039\" because it was handed over to EET.",
+                "instance": "2017100011"
+            }
+        ]
+
+
+        ```
       tags:
         - Order shipping
       parameters:
@@ -27154,62 +27413,94 @@ paths:
                   requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
       summary: Update of order status
       operationId: updateOrderStatus
-      description: |-
+      description: >-
         The endpoint enables the order status, “paid” flag and payment method to
+
         be updated. This data must be set during a call.
 
+
         All the fields to be updated are optional, but at least one has to be
+
         specified.
 
 
+
         If the key value is "text" for NULL additional field, the originally
+
         saved text in this field will be deleted.
 
 
+
         If a non-existing key is entered, or the call is erroneous in another
+
         way, no item is updated.
 
 
+
         If you call the status setting within your request, which has "set the
+
         order as paid" in the definition, and at the same time you required
 
+
         a change of `paid` to `false`, the order status will be carried out and
+
         the `paid` value set to `false`.
 
 
+
         If the status definition includes sending an e-mail, such an e-mail will
+
         be sent. If not required, sending an e-mail can be suppressed with the
 
+
         `?suppressEmailSending=true` parameter. Similarly, sending information
+
         SMS messages when the order is changed (if set) can be suppressed
          with the `?suppressSmsSending=true` parameter. In analogy, if the status includes document generation (for example a proforma invoice),
         the document will be generated (if not existent). The generation can be
+
         suppressed with the `?suppressDocumentGeneration=true` parameter.
 
 
+
         This endpoint tries not to unnecessarily change the order status. If you
+
         try to set the status that the order already has, no change is done and
+
         no document is generated.
 
+
         When calling the same requests in parallel, there is the risk that there
+
         may be concurrence and related actions may be executed twice. Therefore
+
         we recommend calling this request from one source only, in a serial
+
         manner.
 
 
+
         Order status change might imply automatic documents (e. g. invoice)
+
         generation. In exceptional cases the generation might fail,
 
+
         although the order status itself gets actually changed. In such case the
+
         API return status code 200 (OK), but in the `data` field
 
+
         you can find the order details and in the `errors` array eventually
+
         details about the failed documents generation. The error
+
 
         code is `document-not-generated`. Example of an error message:
 
 
+
         ```
+
 
         "errors": [
             {
@@ -27218,6 +27509,39 @@ paths:
                 "instance": "2020000149"
             }
         ]
+
+
+        ```
+
+
+
+        When the e-shop synchronizes documents with orders and the change would
+        alter an invoice or a
+
+        proof payment that was handed over to eFaktúra or registered in EET, the
+        order change is saved but
+
+        that document stays as it was handed over. The request still succeeds,
+        and the `errors` array gets
+
+        one entry per such document with the code `document-not-synchronized`.
+        Correct the document with a
+
+        credit note or a new invoice. Example:
+
+
+
+        ```
+
+
+        "errors": [
+            {
+                "errorCode": "document-not-synchronized",
+                "message": "Invoice \"2017100011\" was not synchronized with order \"2017000039\" because it was handed over to EET.",
+                "instance": "2017100011"
+            }
+        ]
+
 
         ```
       tags:
@@ -27255,12 +27579,11 @@ paths:
           in: query
           description: >-
             Do not send the documents this call creates as e-invoices
-            (e-Faktúra): none of them is queued for sending over Peppol, and an
-            invoice the call issues automatically stays open instead of being
-            closed for sending. The order history names each document that would
-            otherwise have been sent or waited to be sent. Unlike
-            `suppressDocumentGeneration`, the documents are still created.
-            `true` on a shop without the module `peppol` returns 403.
+            (e-Faktúra): none of them is queued for sending over Peppol. The
+            order history names each document that would otherwise have been
+            sent or waited to be sent. Unlike `suppressDocumentGeneration`, the
+            documents are still created. `true` on a shop without the module
+            `peppol` returns 403.
           example: true
           schema:
             type: boolean
@@ -27447,11 +27770,9 @@ paths:
           description: >-
             Do not send the documents this call creates as e-invoices
             (e-Faktúra): when the copy's status issues documents, none of them
-            is queued for sending over Peppol, and an invoice issued
-            automatically stays open instead of being closed for sending. The
-            order history names each document that would otherwise have been
-            sent or waited to be sent. `true` on a shop without the module
-            `peppol` returns 403.
+            is queued for sending over Peppol. The order history names each
+            document that would otherwise have been sent or waited to be sent.
+            `true` on a shop without the module `peppol` returns 403.
           example: true
           schema:
             type: boolean
@@ -28291,11 +28612,9 @@ paths:
             Do not send the documents the batch creates as e-invoices
             (e-Faktúra). It applies to every order of the batch, unlike the
             `settings` of a row: none of their documents is queued for sending
-            over Peppol, and an invoice an order's status issues automatically
-            stays open instead of being closed for sending. The order history
-            names each document that would otherwise have been sent or waited to
-            be sent. `true` on a shop without the module `peppol` returns 403
-            and no job is created.
+            over Peppol. The order history names each document that would
+            otherwise have been sent or waited to be sent. `true` on a shop
+            without the module `peppol` returns 403 and no job is created.
           example: true
           schema:
             type: boolean
@@ -29079,6 +29398,18 @@ paths:
         ---                   | ---
 
         `surchargeParameters` | Item surcharge parameters
+
+        `peppol`              | The invoice's e-invoice record (eFaktúra)
+
+
+        E-invoice record (`include=peppol`): whether Shoptet sent the invoice as
+        an e-invoice through eFaktúra (Slovak e-invoicing over Peppol), how it
+        ended, and the data to record it in your books. `null` when Shoptet has
+        no e-invoice record for the invoice. The record is returned also when
+        the module `peppol` is off, so that a sent invoice never reads as
+        unsent; `include=allIncludeParameters` carries it too, also with the
+        module off. Its state is refreshed from eFaktúra periodically (every few
+        hours, sooner when eFaktúra reports a change), not in real time.
       tags:
         - Invoices
       parameters:
@@ -29306,6 +29637,18 @@ paths:
         --------|------
 
         `surchargeParameters`| Item surcharge parameters
+
+        `peppol`| The invoice's e-invoice record (eFaktúra)
+
+
+        E-invoice record (`include=peppol`): whether Shoptet sent the invoice as
+        an e-invoice through eFaktúra (Slovak e-invoicing over Peppol), how it
+        ended, and the data to record it in your books. `null` when Shoptet has
+        no e-invoice record for the invoice. The record is returned also when
+        the module `peppol` is off, so that a sent invoice never reads as
+        unsent; `include=allIncludeParameters` carries it too, also with the
+        module off. Its state is refreshed from eFaktúra periodically (every few
+        hours, sooner when eFaktúra reports a change), not in real time.
       tags:
         - Invoices
       parameters:
@@ -29436,16 +29779,18 @@ paths:
 
         Shoptet (module `peppol`), an invoice whose buyer has a Peppol ID is
 
-        created closed and sent as an e-invoice right after it is created. An
+        sent as an e-invoice right after it is created. An invoice without the
 
-        invoice without the buyer's Peppol ID is created open and is not sent,
+        buyer's Peppol ID is not sent, nor is one settled through the one-stop
 
-        nor is one settled through the one-stop shop (OSS). While the e-shop
+        shop (OSS). The invoice is created open in every case: sending does not
+
+        close it. While the e-shop
 
         cannot send e-invoices yet (its Peppol registration is not complete),
         the
 
-        invoice is created closed and waits for the merchant to send it by hand:
+        invoice waits for the merchant to send it by hand:
 
         nothing sends it later on its own. Sending is asynchronous, the response
 
@@ -29827,16 +30172,18 @@ paths:
 
         Shoptet (module `peppol`), an invoice whose buyer has a Peppol ID is
 
-        created closed and sent as an e-invoice right after it is created. An
+        sent as an e-invoice right after it is created. An invoice without the
 
-        invoice without the buyer's Peppol ID is created open and is not sent,
+        buyer's Peppol ID is not sent, nor is one settled through the one-stop
 
-        nor is one settled through the one-stop shop (OSS). While the e-shop
+        shop (OSS). The invoice is created open in every case: sending does not
+
+        close it. While the e-shop
 
         cannot send e-invoices yet (its Peppol registration is not complete),
         the
 
-        invoice is created closed and waits for the merchant to send it by hand:
+        invoice waits for the merchant to send it by hand:
 
         nothing sends it later on its own. Sending is asynchronous, the response
 
@@ -30065,6 +30412,9 @@ paths:
         --------|------
 
         `surchargeParameters`| Item surcharge parameters
+
+        `peppol`| The invoice's e-invoice record (eFaktúra), the same object as
+        on the invoice detail
       tags:
         - Invoices
       parameters:
@@ -30253,6 +30603,9 @@ paths:
         --------|------
 
         `surchargeParameters`| Item surcharge parameters
+
+        `peppol`| The invoice's e-invoice record (eFaktúra), the same object as
+        on the invoice detail
       tags:
         - Invoices
       parameters:
@@ -31523,11 +31876,10 @@ paths:
           in: query
           description: >-
             Do not send the documents this call creates as e-invoices
-            (e-Faktúra): none of them is queued for sending over Peppol, and an
-            invoice the call issues automatically stays open instead of being
-            closed for sending. The order history names each document that would
-            otherwise have been sent or waited to be sent. `true` on a shop
-            without the module `peppol` returns 403.
+            (e-Faktúra): none of them is queued for sending over Peppol. The
+            order history names each document that would otherwise have been
+            sent or waited to be sent. `true` on a shop without the module
+            `peppol` returns 403.
           example: true
           schema:
             type: boolean
@@ -31585,7 +31937,31 @@ paths:
                     $ref: '#/components/schemas/Metadata'
       summary: Proof payment detail
       operationId: getProofPaymentDetail
-      description: Additional information about one proof payment.
+      description: >-
+        Additional information about one proof payment.
+
+
+        This endpoint has a section, which is only sent when requested in the
+        `include` parameter (see [Section on
+        demand](#section/basic-principles/section-on-demand)).
+
+
+        Value | Section
+
+        --------|------
+
+        `peppol`| The proof payment's e-invoice record (eFaktúra)
+
+
+        E-invoice record (`include=peppol`): whether Shoptet sent the proof
+        payment as an e-invoice through eFaktúra (Slovak e-invoicing over
+        Peppol), how it ended, and the data to record it in your books. `null`
+        when Shoptet has no e-invoice record for the proof payment. The record
+        is returned also when the module `peppol` is off, so that a sent proof
+        payment never reads as unsent; `include=allIncludeParameters` carries it
+        too, also with the module off. Its state is refreshed from eFaktúra
+        periodically (every few hours, sooner when eFaktúra reports a change),
+        not in real time.
       tags:
         - Proof payments
       parameters:
@@ -31594,6 +31970,13 @@ paths:
           description: ''
           required: true
           example: P--2015000170-1
+          schema:
+            type: string
+        - name: include
+          in: query
+          description: Sections to include
+          required: false
+          example: peppol
           schema:
             type: string
         - $ref: '#/components/parameters/DefaultContentType'
@@ -31995,10 +32378,41 @@ paths:
 
 
 
+        This endpoint has a section, which is only sent when requested in the
+        `include` parameter (see [Section on
+        demand](#section/basic-principles/section-on-demand)).
+
+
+
+        Value                 | Section
+
+        ---                   | ---
+
+        `peppol`              | The proof payment's e-invoice record (eFaktúra).
+
+
+        E-invoice record (`include=peppol`): whether Shoptet sent the proof
+        payment as an e-invoice through eFaktúra (Slovak e-invoicing over
+        Peppol), how it ended, and the data to record it in your books. `null`
+        when Shoptet has no e-invoice record for the proof payment. The record
+        is returned also when the module `peppol` is off, so that a sent proof
+        payment never reads as unsent; `include=allIncludeParameters` carries it
+        too, also with the module off. Its state is refreshed from eFaktúra
+        periodically (every few hours, sooner when eFaktúra reports a change),
+        not in real time.
+
+
         Result file is compressed using GZIP.
       tags:
         - Proof payments
       parameters:
+        - name: include
+          in: query
+          description: Sections to include
+          required: false
+          example: peppol
+          schema:
+            type: string
         - name: creationTimeFrom
           in: query
           description: Export proof payments created after date
@@ -32264,11 +32678,10 @@ paths:
           in: query
           description: >-
             Do not send the documents this call creates as e-invoices
-            (e-Faktúra): none of them is queued for sending over Peppol, and an
-            invoice the call issues automatically stays open instead of being
-            closed for sending. The order history names each document that would
-            otherwise have been sent or waited to be sent. `true` on a shop
-            without the module `peppol` returns 403.
+            (e-Faktúra): none of them is queued for sending over Peppol. The
+            order history names each document that would otherwise have been
+            sent or waited to be sent. `true` on a shop without the module
+            `peppol` returns 403.
           example: true
           schema:
             type: boolean
@@ -32489,11 +32902,10 @@ paths:
           in: query
           description: >-
             Do not send the documents this call creates as e-invoices
-            (e-Faktúra): none of them is queued for sending over Peppol, and an
-            invoice the call issues automatically stays open instead of being
-            closed for sending. The order history names each document that would
-            otherwise have been sent or waited to be sent. `true` on a shop
-            without the module `peppol` returns 403.
+            (e-Faktúra): none of them is queued for sending over Peppol. The
+            order history names each document that would otherwise have been
+            sent or waited to be sent. `true` on a shop without the module
+            `peppol` returns 403.
           example: true
           schema:
             type: boolean
@@ -33205,6 +33617,19 @@ paths:
 
         `surchargeParameters` | Item surcharge parameters.
 
+        `peppol`              | The credit note's e-invoice record (eFaktúra).
+
+
+        E-invoice record (`include=peppol`): whether Shoptet sent the credit
+        note as an e-invoice through eFaktúra (Slovak e-invoicing over Peppol),
+        how it ended, and the data to record it in your books. `null` when
+        Shoptet has no e-invoice record for the credit note. The record is
+        returned also when the module `peppol` is off, so that a sent credit
+        note never reads as unsent; `include=allIncludeParameters` carries it
+        too, also with the module off. Its state is refreshed from eFaktúra
+        periodically (every few hours, sooner when eFaktúra reports a change),
+        not in real time.
+
 
         Result file is compressed using GZIP.
       tags:
@@ -33400,6 +33825,19 @@ paths:
         --------|------
 
         `surchargeParameters`| Item surcharge parameters
+
+        `peppol`| The credit note's e-invoice record (eFaktúra)
+
+
+        E-invoice record (`include=peppol`): whether Shoptet sent the credit
+        note as an e-invoice through eFaktúra (Slovak e-invoicing over Peppol),
+        how it ended, and the data to record it in your books. `null` when
+        Shoptet has no e-invoice record for the credit note. The record is
+        returned also when the module `peppol` is off, so that a sent credit
+        note never reads as unsent; `include=allIncludeParameters` carries it
+        too, also with the module off. Its state is refreshed from eFaktúra
+        periodically (every few hours, sooner when eFaktúra reports a change),
+        not in real time.
       tags:
         - Credit notes
       parameters:
@@ -33841,6 +34279,16 @@ paths:
 
 
         `surchargeParameters`| Item surcharge parameters
+
+
+        `peppol`| The created credit note's e-invoice record (eFaktúra), the
+        same object as on the credit note detail.
+
+        The response is built right after the credit note is created, so the
+        record shows its state at
+
+        that moment (for example `null` or `sending`), not the outcome; read the
+        credit note detail later.
 
 
         It will create a credit note from the given invoice. It will
@@ -35841,6 +36289,331 @@ paths:
               properties:
                 data:
                   $ref: '#/components/schemas/eetRecordRegistration'
+  /api/peppol/documents:
+    get:
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    additionalProperties: false
+                    required:
+                      - documents
+                      - paginator
+                    properties:
+                      documents:
+                        type: array
+                        description: >-
+                          documents with an e-invoice record, the one whose
+                          e-invoice state changed last first
+                        items:
+                          type: object
+                          additionalProperties: false
+                          required:
+                            - documentType
+                            - code
+                            - orderCode
+                            - peppol
+                          properties:
+                            documentType:
+                              type: string
+                              enum:
+                                - invoice
+                                - creditNote
+                                - proofPayment
+                              description: >-
+                                type of the document: `invoice`, `creditNote`,
+                                or `proofPayment` (tax document for a received
+                                payment)
+                              examples:
+                                - invoice
+                            code:
+                              type: string
+                              description: >-
+                                document code; read the document itself at the
+                                endpoint of its type
+                              examples:
+                                - '2027000123'
+                            orderCode:
+                              type:
+                                - string
+                                - 'null'
+                              description: >-
+                                code of the order the document was issued for;
+                                `null` for a document without an order
+                              examples:
+                                - '2027000456'
+                            peppol:
+                              $ref: '#/components/schemas/peppolDocumentStatus'
+                              description: >-
+                                the document's e-invoice record, the same object
+                                `include=peppol` returns on the document
+                      paginator:
+                        $ref: '#/components/schemas/paginator'
+                  errors:
+                    $ref: '#/components/schemas/Errors'
+                  metadata:
+                    $ref: '#/components/schemas/Metadata'
+                required:
+                  - data
+                  - errors
+                  - metadata
+                additionalProperties: false
+        '400':
+          description: Bad Request
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type:
+                      - object
+                      - 'null'
+                  errors:
+                    $ref: '#/components/schemas/Errors'
+                  metadata:
+                    $ref: '#/components/schemas/Metadata'
+              examples:
+                invalidState:
+                  summary: Unknown state
+                  value:
+                    data: null
+                    errors:
+                      - errorCode: invalid-parameter
+                        message: Invalid "states" parameter value "lost".
+                        instance: states
+                    metadata:
+                      requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
+                tooManyStates:
+                  summary: More states than there are
+                  value:
+                    data: null
+                    errors:
+                      - errorCode: invalid-parameter
+                        message: >-
+                          Invalid "states" parameter. Expected max. 7 elements,
+                          but 8 given.
+                        instance: states
+                    metadata:
+                      requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
+                missingValue:
+                  summary: Parameter without a value, e.g. states= or code=
+                  value:
+                    data: null
+                    errors:
+                      - errorCode: missing-parameter
+                        message: Missing value for parameter "states".
+                        instance: states
+                    metadata:
+                      requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
+                invalidDocumentType:
+                  summary: Unknown document type
+                  value:
+                    data: null
+                    errors:
+                      - errorCode: invalid-parameter
+                        message: >-
+                          Invalid "documentType" parameter value "order". Valid
+                          options are: invoice, creditNote, proofPayment.
+                        instance: documentType
+                    metadata:
+                      requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
+                invalidDateTime:
+                  summary: Bad date-time
+                  value:
+                    data: null
+                    errors:
+                      - errorCode: invalid-parameter
+                        message: >-
+                          Invalid "changedFrom" parameter. Should be in ISO 8601
+                          format, e.g.: 2018-06-23T13:15:37%2B0200
+                        instance: changedFrom
+                    metadata:
+                      requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
+                invalidRange:
+                  summary: changedFrom later than changedTo
+                  value:
+                    data: null
+                    errors:
+                      - errorCode: invalid-parameter
+                        message: >-
+                          Invalid "changedFrom" parameter. It must not be later
+                          than "changedTo".
+                        instance: changedFrom
+                    metadata:
+                      requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
+                pageNotFound:
+                  summary: Page past the end, e.g. the list shrank while paging
+                  value:
+                    data: null
+                    errors:
+                      - errorCode: page-not-found
+                        message: >-
+                          Page 3 not found, collection has only 3 items, ie. max
+                          page is 2.
+                        instance: '3'
+                    metadata:
+                      requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
+                unknownParameter:
+                  summary: Unknown parameter
+                  value:
+                    data: null
+                    errors:
+                      - errorCode: invalid-parameter
+                        message: 'Unsupported query parameters found: unknown'
+                        instance: query-params
+                    metadata:
+                      requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type:
+                      - object
+                      - 'null'
+                  errors:
+                    $ref: '#/components/schemas/Errors'
+                  metadata:
+                    $ref: '#/components/schemas/Metadata'
+              example:
+                data: null
+                errors:
+                  - errorCode: invalid-token-no-rights
+                    message: >-
+                      Your access token "afd..123" has no defined rights for
+                      this resource.
+                    instance: access-token
+                metadata:
+                  requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
+      summary: List of e-invoiced documents
+      operationId: getListOfPeppolDocuments
+      description: >-
+        Returns the invoices, credit notes and proof payments Shoptet recorded
+        as e-invoices (eFaktúra, Slovak e-invoicing over Peppol), the one whose
+        e-invoice state changed last first (ties by the newer record), each with
+        the same `peppol` object that `include=peppol` returns on the document.
+        A document without an e-invoice record is not listed: e.g. a consumer or
+        foreign buyer, issued while the module `peppol` was off or sending was
+        switched off, or the API call that created it suppressed sending. All
+        filters are optional and are combined with AND. The documents stay
+        listed when the module `peppol` is switched off, so that a sent document
+        never reads as unsent.
+
+
+        An e-invoice state change does not change the document, so
+        `/api/invoices/changes` does not report it. To keep the states in your
+        system, poll this endpoint:
+
+
+        1. First sync: call without `changedFrom` and read every page, up to the
+        `paginator.pageCount` of the latest response, not of the first one: a
+        document that changes while you are paging moves to page 1 and pushes
+        the others one place down. If `paginator.totalCount` differs from the
+        previous page's response, or a page answers 400 `page-not-found`, the
+        list changed under you (e.g. a document was deleted and the others moved
+        one place up): read again from page 1.
+
+        2. Remember the highest `stateChangedAt` received. The order is newest
+        first, so it is the one of the first item of page 1.
+
+        3. Next sync: send that value as `changedFrom`, a minute earlier as a
+        safety margin (a change is stamped a moment before it is saved), and
+        read every page as in step 1. An empty result keeps the remembered
+        value.
+
+        4. The boundary is inclusive, so documents changed in that very second
+        come again, and a document that changes while you are paging can come
+        twice. Store each item by `documentType` and `code`, overwriting the
+        state you hold: two changes can fall in the same second, so
+        `stateChangedAt` does not tell a repeat from a new state.
+
+        5. Do not send `changedTo` while syncing, and do not take the boundary
+        from your own clock: a document that changes while you are paging leaves
+        a closed window, and two clocks never agree to the second.
+
+        6. A document that leaves the list (e.g. it was deleted) is not reported
+        by `changedFrom`. Repeat the first sync from time to time and drop the
+        documents it no longer returns.
+
+
+        The states are refreshed from eFaktúra periodically (every few hours,
+        sooner when eFaktúra reports a change), not in real time, so polling
+        more often than every few minutes brings nothing new.
+
+
+        The list supports [Paging](#section/basic-principles/paging), at most
+        100 items per page.
+      tags:
+        - Peppol
+      parameters:
+        - name: changedFrom
+          in: query
+          description: >-
+            when the e-invoice state last changed (`stateChangedAt`), in ISO
+            8601
+
+            format, lower limit (inclusive). Encode `+` as `%2B`. Optional.
+          example: 2027-01-04T10:12:41+0100
+          schema:
+            type: string
+        - name: changedTo
+          in: query
+          description: >-
+            when the e-invoice state last changed (`stateChangedAt`), in ISO
+            8601
+
+            format, upper limit (inclusive). Must not be earlier than
+
+            `changedFrom`. For reports over a closed period, not for syncing.
+
+            Optional.
+          example: 2027-01-31T23:59:59+0100
+          schema:
+            type: string
+        - name: states
+          in: query
+          description: |-
+            filtering according to e-invoice state; comma-separated list, a
+            document matches any of the given states. Allowed values: `waiting`,
+            `sending`, `sent`, `delivered`, `rejected`, `failed`, `noBuyerTaxId`
+            (meaning of each at `peppol.state` in the response). Optional.
+          example: rejected,failed
+          schema:
+            type: string
+        - name: documentType
+          in: query
+          description: filtering according to document type. Optional.
+          example: invoice
+          schema:
+            type: string
+            enum:
+              - invoice
+              - creditNote
+              - proofPayment
+        - name: code
+          in: query
+          description: filtering according to document code, exact match. Optional.
+          example: '2027000123'
+          schema:
+            type: string
+        - name: itemsPerPage
+          in: query
+          description: Returned items per page. Default value is 20. Max value is 100.
+          example: 50
+          schema:
+            type: integer
+        - $ref: '#/components/parameters/DefaultPageParameter'
+        - $ref: '#/components/parameters/DefaultContentType'
   /api/delivery-notes:
     get:
       responses:
@@ -42903,11 +43676,10 @@ paths:
           in: query
           description: >-
             Do not send the documents this call creates as e-invoices
-            (e-Faktúra): none of them is queued for sending over Peppol, and an
-            invoice the call issues automatically stays open instead of being
-            closed for sending. The order history names each document that would
-            otherwise have been sent or waited to be sent. `true` on a shop
-            without the module `peppol` returns 403.
+            (e-Faktúra): none of them is queued for sending over Peppol. The
+            order history names each document that would otherwise have been
+            sent or waited to be sent. `true` on a shop without the module
+            `peppol` returns 403.
           example: true
           schema:
             type: boolean
@@ -64682,6 +65454,19 @@ components:
             - Normal
         invoicingExchangeRate:
           $ref: '#/components/schemas/typeExchangeRate'
+        peppol:
+          description: >-
+            the proof payment's e-invoice record (eFaktúra, Slovak e-invoicing
+            over Peppol); sent only with `include=peppol` on the proof payment
+            detail and snapshot. `null` when Shoptet has no e-invoice record for
+            the proof payment: e.g. a consumer or foreign buyer, issued while
+            the module `peppol` was off or sending was switched off, created by
+            hand in administration, or the API call that created it suppressed
+            sending. Returned also when the module `peppol` is off, so that a
+            sent proof payment never reads as unsent.
+          oneOf:
+            - $ref: '#/components/schemas/peppolDocumentStatus'
+            - type: 'null'
     proofPaymentsForInvoice:
       type: array
       items:
@@ -67619,6 +68404,18 @@ components:
           description: Reason for credit note; default reason can be applied if not send.
           examples:
             - Order cancellation
+        peppol:
+          description: >-
+            the credit note's e-invoice record (eFaktúra, Slovak e-invoicing
+            over Peppol); sent only with `include=peppol`. `null` when Shoptet
+            has no e-invoice record for the credit note: e.g. a consumer or
+            foreign buyer, issued while the module `peppol` was off or sending
+            was switched off, created by hand in administration, or the API call
+            that created it suppressed sending. Returned also when the module
+            `peppol` is off, so that a sent credit note never reads as unsent.
+          oneOf:
+            - $ref: '#/components/schemas/peppolDocumentStatus'
+            - type: 'null'
     proformaInvoice:
       type: object
       additionalProperties: false
@@ -67906,6 +68703,154 @@ components:
           description: >-
             flag, whether the invoice was paid. In addition to `true` a `false`,
             can also be `null`, if the payment status is unknown.
+          examples:
+            - true
+        peppol:
+          description: >-
+            the invoice's e-invoice record (eFaktúra, Slovak e-invoicing over
+            Peppol); sent only with `include=peppol`. `null` when Shoptet has no
+            e-invoice record for the invoice: e.g. a consumer or foreign buyer,
+            issued while the module `peppol` was off or sending was switched
+            off, created by hand in administration, or the API call that created
+            it suppressed sending. Returned also when the module `peppol` is
+            off, so that a sent invoice never reads as unsent.
+          oneOf:
+            - $ref: '#/components/schemas/peppolDocumentStatus'
+            - type: 'null'
+    peppolDocumentStatus:
+      type: object
+      additionalProperties: false
+      required:
+        - state
+        - senderEndpointId
+        - receiverEndpointId
+        - providerDocumentId
+        - messageId
+        - attempts
+        - sentAt
+        - deliveredAt
+        - stateChangedAt
+        - fixBy
+        - findings
+      properties:
+        state:
+          type: string
+          enum:
+            - waiting
+            - sending
+            - sent
+            - delivered
+            - rejected
+            - failed
+            - noBuyerTaxId
+          description: >-
+            where the e-invoice stands. `waiting`: issued while the e-shop could
+            not send, only the merchant sends it, by hand; `sending`: queued, on
+            its way, or a retry is due; `sent`: eFaktúra accepted it into the
+            Peppol network; `delivered`: the buyer's access point confirmed
+            delivery; `rejected`: eFaktúra or the network refused the content,
+            the merchant must fix it; `failed`: Shoptet gave up retrying, the
+            merchant must act; `noBuyerTaxId`: the buyer is a Slovak company
+            without a tax ID (DIČ), so it has no Peppol ID and the invoice was
+            not sent, once the merchant adds the tax ID it waits to be sent by
+            hand. The state is refreshed periodically from eFaktúra, not in real
+            time. New values may be added.
+          examples:
+            - delivered
+        senderEndpointId:
+          type:
+            - string
+            - 'null'
+          description: >-
+            the e-shop's Peppol ID the e-invoice is sent under; `null` when the
+            e-shop had no Peppol ID yet when the invoice was recorded
+          examples:
+            - '0245:2020202020'
+        receiverEndpointId:
+          type:
+            - string
+            - 'null'
+          description: >-
+            the buyer's Peppol ID the e-invoice was sent to; `null` while the
+            buyer has no tax ID (`noBuyerTaxId`). Can differ from the buyer's
+            Peppol ID on the document (`billingAddress.peppolEndpointId`, on
+            proof payments `billPeppolEndpointId`) when the buyer's tax ID
+            changed after sending.
+          examples:
+            - '0245:2021234567'
+        providerDocumentId:
+          type:
+            - string
+            - 'null'
+          description: id of the document at eFaktúra, once eFaktúra took it
+          examples:
+            - 3f6d2c1e-8a4b-4c7d-9e2f-1a2b3c4d5e6f
+        messageId:
+          type:
+            - string
+            - 'null'
+          description: Peppol message id, once sent
+          examples:
+            - b6c1e2a4-0f3d-4e8a-9b7c-5d2e1f0a3b4c@efaktura
+        attempts:
+          type: integer
+          description: number of attempts to send the e-invoice
+          examples:
+            - 1
+        sentAt:
+          $ref: '#/components/schemas/typeDateTimeNullable'
+          description: >-
+            when eFaktúra accepted the e-invoice into the Peppol network, in ISO
+            8601 format; `null` until then
+        deliveredAt:
+          $ref: '#/components/schemas/typeDateTimeNullable'
+          description: >-
+            when the buyer's access point confirmed delivery, in ISO 8601
+            format; `null` until then
+        stateChangedAt:
+          $ref: '#/components/schemas/typeDateTime'
+          description: when `state` or `attempts` last changed, in ISO 8601 format
+        fixBy:
+          $ref: '#/components/schemas/typeDateNullable'
+          description: >-
+            last day to fix and send the e-invoice; set only when `state` is
+            `rejected` or `failed`
+        findings:
+          type: array
+          description: >-
+            validation findings of eFaktúra or the Peppol network; empty when
+            there are none
+          items:
+            $ref: '#/components/schemas/peppolFinding'
+    peppolFinding:
+      type: object
+      additionalProperties: false
+      required:
+        - rule
+        - field
+        - message
+        - isBlocking
+      properties:
+        rule:
+          type: string
+          description: the validation rule that failed; empty when the validator gave none
+          examples:
+            - BR-S-08
+        field:
+          type: string
+          description: the e-invoice element the rule is about
+          examples:
+            - cac:TaxTotal
+        message:
+          type: string
+          description: message as the validator wrote it, in English
+          examples:
+            - >-
+              VAT category taxable amount does not match the sum of line
+              amounts.
+        isBlocking:
+          type: boolean
+          description: '`true` for an error that blocks sending, `false` for a warning'
           examples:
             - true
     pricelistDetail:
@@ -68627,6 +69572,7 @@ x-tagGroups:
       - Delivery notes
       - EET
       - Invoices
+      - Peppol
       - Proforma invoices
       - Proof payments
   - name: Products
