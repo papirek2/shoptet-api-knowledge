@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Shoptet API
-  version: 762dfdb
+  version: 81e8034
   description: >-
     This documentation provides information about the interface for developers
 
@@ -1263,6 +1263,14 @@ info:
     order:update | Order change event. Throws `409 Conflict` when try to
     register simultaneously with `order:cancel` | Number (`code`) of order | yes
 
+    orderGift:create | Order gift creation event | ID of order gift | yes
+
+    orderGift:update | Order gift change event. Emitted when the gift priority
+    changes, including the priorities shifted by deleting another order gift |
+    ID of order gift | yes
+
+    orderGift:delete | Order gift deleting event | ID of order gift | no
+
     orderHistoryRemarks:change | Order history remarks have been changed.
     Emitted when order remark is created or deleted | Number (`code`) of order |
     no
@@ -2451,9 +2459,9 @@ tags:
       `order`, `product`, `invoice`, `creditNote`, `deliveryNote` and
       `proformaInvoice` events, so it is richer than a default GET response for
       those entities. The remaining payload-supported entities (`article`,
-      `brand`, `category`, `customer`, `discountCoupon`, `pricelist`,
-      `proofPayment`, `quantityDiscount`, `salesChannel`, `sectionArticle`) are
-      fetched without any `include` parameters.
+      `brand`, `category`, `customer`, `discountCoupon`, `orderGift`,
+      `pricelist`, `proofPayment`, `quantityDiscount`, `salesChannel`,
+      `sectionArticle`) are fetched without any `include` parameters.
 
       Some events carry a payload that is only a documented subset of an
       endpoint response rather than the whole of it. For example
@@ -20964,6 +20972,25 @@ paths:
           description: Created
           content:
             application/json; charset=utf-8:
+              examples:
+                Created:
+                  value:
+                    data:
+                      guid: 1e3f3f32-3f3f-6766-3f3f-02423f1f0004
+                      checkUrls:
+                        - https://example.com/check-shipment-example?ids=123
+                    errors: null
+                Carrier not active:
+                  value:
+                    data:
+                      guid: 1e3f3f32-3f3f-6766-3f3f-02423f1f0004
+                      checkUrls: []
+                    errors:
+                      - errorCode: shipment-carrier-not-active
+                        message: >-
+                          Carrier "PPL" of type "integration" is not active for
+                          this e-shop.
+                        instance: data.checkUrls
               schema:
                 type: object
                 properties:
@@ -21074,6 +21101,11 @@ paths:
         of a packaging template defined in the e-shop; a new package is added to
         the order from it. An unknown ID of either kind is rejected with
         `shipment-validation-failed` and instance `data.packages`.
+
+        When `checkUrls` is returned and the shipment's carrier is not active
+        for the e-shop, the shipment is still created, but no check URL is
+        returned for it. The response then carries one
+        `shipment-carrier-not-active` error per such carrier.
       tags:
         - Delivery
       requestBody:
@@ -21380,10 +21412,25 @@ paths:
           description: Created
           content:
             application/json:
-              example:
-                data:
-                  guid: 1e3f3f32-3f3f-6766-3f3f-02423f1f0004
-                errors: []
+              examples:
+                Created:
+                  value:
+                    data:
+                      guid: 1e3f3f32-3f3f-6766-3f3f-02423f1f0004
+                      checkUrls:
+                        - https://example.com/check-shipment-example?ids=123
+                    errors: null
+                Carrier not active:
+                  value:
+                    data:
+                      guid: 1e3f3f32-3f3f-6766-3f3f-02423f1f0004
+                      checkUrls: []
+                    errors:
+                      - errorCode: shipment-carrier-not-active
+                        message: >-
+                          Carrier "PPL" of type "integration" is not active for
+                          this e-shop.
+                        instance: data.checkUrls
               schema:
                 type: object
                 properties:
@@ -22469,6 +22516,17 @@ paths:
                   - errorCode: missing-parameter
                     message: Missing value for parameter "orderCodes".
                     instance: orderCodes
+                  - errorCode: invalid-parameter
+                    message: Use either "statusId" or "statusIds", not both.
+                    instance: statusIds
+                  - errorCode: invalid-parameter
+                    message: >-
+                      Invalid "statusIds" parameter value. Accepts only integers
+                      separated by a comma.
+                    instance: statusIds
+                  - errorCode: invalid-parameter
+                    message: Invalid "sort" parameter value "up".
+                    instance: sort
                 metadata:
                   requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
       summary: List of orders
@@ -22487,9 +22545,16 @@ paths:
 
 
 
-        The list can be filtered according to status, transport, payment, date
+        The list can be filtered according to status, transport, payment, paid
+        flag, price, date
 
         of creation, order number and customer number.
+
+
+        The list is sorted by order id, i.e. by the order in which orders were
+        saved to the e-shop, newest saved first by default. For imported orders
+        this can differ from `creationTime`. Use the `sort` parameter (`asc` or
+        `desc`) to change the direction.
 
 
 
@@ -22514,6 +22579,49 @@ paths:
           schema:
             type: integer
           example: -1
+        - name: statusIds
+          in: query
+          description: >-
+            Purchase order filtering, according to several order status ids
+            separated by a comma (max. 50).
+
+            Cannot be combined with `statusId`.
+          example: '-1,-2'
+          schema:
+            type: string
+        - name: paid
+          in: query
+          description: >-
+            Purchase order filtering, according to the paid flag. `true` returns
+            only orders marked as paid, `false`
+
+            returns only orders explicitly marked as not paid; orders with an
+            unknown payment status (`paid: null`) are not returned by either
+            value.
+          example: false
+          schema:
+            type: boolean
+        - name: priceFrom
+          in: query
+          description: >-
+            Purchase order filtering, total price including VAT at least this
+            amount, in the order's own currency
+
+            (no conversion). Plain decimal number, e.g. `1000` or `5000.5`.
+          example: 1000
+          schema:
+            type: number
+        - name: priceTo
+          in: query
+          description: >-
+            Purchase order filtering, total price including VAT at most this
+            amount, in the order's own currency
+
+            (no conversion). Plain decimal number. If `priceFrom` is greater
+            than `priceTo`, an empty list is returned.
+          example: 5000.5
+          schema:
+            type: number
         - name: shippingGuid
           in: query
           description: Purchase order filtering, according to forwarder GUID.
@@ -22638,6 +22746,22 @@ paths:
           example: 44
           schema:
             type: integer
+        - name: sort
+          in: query
+          description: >-
+            Direction of sorting by order id, i.e. by the order in which orders
+            were saved to the e-shop. For imported
+
+            orders this can differ from `creationTime`. `desc` (default) returns
+            the most recently saved orders first,
+
+            `asc` the earliest saved. Applies also with `orderCodes`.
+          example: asc
+          schema:
+            type: string
+            enum:
+              - asc
+              - desc
         - $ref: '#/components/parameters/DefaultPageParameter'
         - $ref: '#/components/parameters/DefaultContentType'
     post:
@@ -23515,6 +23639,17 @@ paths:
                   - errorCode: missing-parameter
                     message: Missing value for parameter "orderCodes".
                     instance: orderCodes
+                  - errorCode: invalid-parameter
+                    message: Use either "statusId" or "statusIds", not both.
+                    instance: statusIds
+                  - errorCode: invalid-parameter
+                    message: >-
+                      Invalid "statusIds" parameter value. Accepts only integers
+                      separated by a comma.
+                    instance: statusIds
+                  - errorCode: invalid-parameter
+                    message: 'Unsupported query parameters found: sort'
+                    instance: query-params
                 metadata:
                   requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
         '403':
@@ -23715,6 +23850,49 @@ paths:
           schema:
             type: integer
           example: -1
+        - name: statusIds
+          in: query
+          description: >-
+            Purchase order filtering, according to several order status ids
+            separated by a comma (max. 50).
+
+            Cannot be combined with `statusId`.
+          example: '-1,-2'
+          schema:
+            type: string
+        - name: paid
+          in: query
+          description: >-
+            Purchase order filtering, according to the paid flag. `true` returns
+            only orders marked as paid, `false`
+
+            returns only orders explicitly marked as not paid; orders with an
+            unknown payment status (`paid: null`) are not returned by either
+            value.
+          example: false
+          schema:
+            type: boolean
+        - name: priceFrom
+          in: query
+          description: >-
+            Purchase order filtering, total price including VAT at least this
+            amount, in the order's own currency
+
+            (no conversion). Plain decimal number, e.g. `1000` or `5000.5`.
+          example: 1000
+          schema:
+            type: number
+        - name: priceTo
+          in: query
+          description: >-
+            Purchase order filtering, total price including VAT at most this
+            amount, in the order's own currency
+
+            (no conversion). Plain decimal number. If `priceFrom` is greater
+            than `priceTo`, an empty list is returned.
+          example: 5000.5
+          schema:
+            type: number
         - name: shippingGuid
           in: query
           description: Purchase order filtering, according to forwarder GUID.
@@ -30793,6 +30971,188 @@ paths:
           schema:
             type: string
         - $ref: '#/components/parameters/DefaultContentType'
+  /api/invoices/{code}/peppol-xml:
+    get:
+      responses:
+        '200':
+          description: >-
+            The Peppol BIS Billing 3.0 XML (UBL) of the invoice, generated from
+            it as it is now and validated, as a file
+            (`application/octet-stream`).
+        '400':
+          description: Bad Request
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type:
+                      - object
+                      - 'null'
+                  errors:
+                    $ref: '#/components/schemas/Errors'
+                  metadata:
+                    $ref: '#/components/schemas/Metadata'
+              examples:
+                sellerOutsideObligation:
+                  summary: The e-shop is not a Slovak VAT payer
+                  value:
+                    data: null
+                    errors:
+                      - errorCode: peppol-document-excluded
+                        message: >-
+                          Invoice "2018000004" is not subject to Slovak
+                          e-invoicing: the e-shop is not a Slovak VAT payer.
+                        instance: '2018000004'
+                    metadata:
+                      requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
+                buyerWithoutTaxId:
+                  summary: The buyer has no Slovak tax ID
+                  value:
+                    data: null
+                    errors:
+                      - errorCode: peppol-document-excluded
+                        message: >-
+                          Invoice "2018000004" is not subject to Slovak
+                          e-invoicing: the buyer has no Slovak tax ID.
+                        instance: '2018000004'
+                    metadata:
+                      requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type:
+                      - object
+                      - 'null'
+                  errors:
+                    $ref: '#/components/schemas/Errors'
+                  metadata:
+                    $ref: '#/components/schemas/Metadata'
+              example:
+                data: null
+                errors:
+                  - errorCode: invalid-token-no-rights
+                    message: >-
+                      Your access token "afd..123" has no defined rights for
+                      this resource.
+                    instance: access-token
+                metadata:
+                  requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
+        '404':
+          description: Not Found
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type:
+                      - object
+                      - 'null'
+                  errors:
+                    $ref: '#/components/schemas/Errors'
+                  metadata:
+                    $ref: '#/components/schemas/Metadata'
+              examples:
+                invoiceNotFound:
+                  summary: No invoice with this code
+                  value:
+                    data: null
+                    errors:
+                      - errorCode: invoice-not-found
+                        message: Invoice with code "2018000004" not found.
+                        instance: '2018000004'
+                    metadata:
+                      requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
+        '422':
+          description: Unprocessable Entity
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type:
+                      - object
+                      - 'null'
+                  errors:
+                    $ref: '#/components/schemas/Errors'
+                  metadata:
+                    $ref: '#/components/schemas/Metadata'
+              example:
+                data: null
+                errors:
+                  - errorCode: peppol-xml-validation-failed
+                    message: >-
+                      Sum of line net amounts (120.00) does not equal
+                      LineExtensionAmount (100.00).
+                    instance: BR-CO-10
+                  - errorCode: peppol-xml-validation-failed
+                    message: >-
+                      PayableAmount (121.00) does not equal TaxInclusiveAmount -
+                      prepaid + rounding (123.00).
+                    instance: BR-CO-16
+                metadata:
+                  requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
+      summary: Download invoice e-invoice XML
+      operationId: downloadInvoicePeppolXml
+      description: >-
+        Returns the Peppol BIS Billing 3.0 XML (UBL) of the invoice under the
+
+        Slovak e-invoicing obligation, as `application/octet-stream` with the
+
+        file name `<code>.xml` (a `/` in the code becomes `_`). Use it to send
+        the e-invoice through
+
+        your own Peppol access point or to keep your copy of it.
+
+
+        The XML is generated from the invoice as it is now, whether Shoptet sent
+
+        it as an e-invoice or not; when the invoice was edited after sending,
+        the
+
+        XML holds the edited data. Both parties carry the Peppol ID
+        `0245:<DIČ>`.
+
+        The module `peppol` and the eFaktura registration are not needed.
+
+
+        The invoice must be issued by a Slovak VAT payer as a VAT document, not
+
+        settled through the one-stop shop (OSS), and billed to a
+
+        Slovak company with a tax ID. Otherwise the response is `400`
+
+        `peppol-document-excluded` and the message names the reason.
+
+
+        The XML is validated against the Peppol BIS rules before it is returned.
+
+        When it fails, the response is `422` with one
+        `peppol-xml-validation-failed`
+
+        error per failed rule, the rule ID in `instance`; fix the invoice data
+        and
+
+        download it again.
+      tags:
+        - Invoices
+      parameters:
+        - name: code
+          in: path
+          description: ''
+          required: true
+          example: '2018000004'
+          schema:
+            type: string
+        - $ref: '#/components/parameters/DefaultContentType'
   /api/invoices/changes:
     get:
       responses:
@@ -33188,6 +33548,192 @@ paths:
           schema:
             type: string
         - $ref: '#/components/parameters/DefaultContentType'
+  /api/proof-payments/{code}/peppol-xml:
+    get:
+      responses:
+        '200':
+          description: >-
+            The Peppol BIS Billing 3.0 XML (UBL) of the proof payment, generated
+            from it as it is now and validated, as a file
+            (`application/octet-stream`).
+        '400':
+          description: Bad Request
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type:
+                      - object
+                      - 'null'
+                  errors:
+                    $ref: '#/components/schemas/Errors'
+                  metadata:
+                    $ref: '#/components/schemas/Metadata'
+              examples:
+                sellerOutsideObligation:
+                  summary: The e-shop is not a Slovak VAT payer
+                  value:
+                    data: null
+                    errors:
+                      - errorCode: peppol-document-excluded
+                        message: >-
+                          Proof payment "P-2015000248-01" is not subject to
+                          Slovak e-invoicing: the e-shop is not a Slovak VAT
+                          payer.
+                        instance: P-2015000248-01
+                    metadata:
+                      requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
+                buyerWithoutTaxId:
+                  summary: The buyer has no Slovak tax ID
+                  value:
+                    data: null
+                    errors:
+                      - errorCode: peppol-document-excluded
+                        message: >-
+                          Proof payment "P-2015000248-01" is not subject to
+                          Slovak e-invoicing: the buyer has no Slovak tax ID.
+                        instance: P-2015000248-01
+                    metadata:
+                      requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type:
+                      - object
+                      - 'null'
+                  errors:
+                    $ref: '#/components/schemas/Errors'
+                  metadata:
+                    $ref: '#/components/schemas/Metadata'
+              example:
+                data: null
+                errors:
+                  - errorCode: invalid-token-no-rights
+                    message: >-
+                      Your access token "afd..123" has no defined rights for
+                      this resource.
+                    instance: access-token
+                metadata:
+                  requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
+        '404':
+          description: Not Found
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type:
+                      - object
+                      - 'null'
+                  errors:
+                    $ref: '#/components/schemas/Errors'
+                  metadata:
+                    $ref: '#/components/schemas/Metadata'
+              examples:
+                proofPaymentNotFound:
+                  summary: No proof payment with this code
+                  value:
+                    data: null
+                    errors:
+                      - errorCode: proof-payments-not-found
+                        message: Proof payment with code "P-2015000248-01" not found.
+                        instance: P-2015000248-01
+                    metadata:
+                      requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
+        '422':
+          description: Unprocessable Entity
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type:
+                      - object
+                      - 'null'
+                  errors:
+                    $ref: '#/components/schemas/Errors'
+                  metadata:
+                    $ref: '#/components/schemas/Metadata'
+              example:
+                data: null
+                errors:
+                  - errorCode: peppol-xml-validation-failed
+                    message: >-
+                      Sum of line net amounts (120.00) does not equal
+                      LineExtensionAmount (100.00).
+                    instance: BR-CO-10
+                  - errorCode: peppol-xml-validation-failed
+                    message: >-
+                      PayableAmount (121.00) does not equal TaxInclusiveAmount -
+                      prepaid + rounding (123.00).
+                    instance: BR-CO-16
+                metadata:
+                  requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
+      summary: Download proof payment e-invoice XML
+      operationId: downloadProofPaymentPeppolXml
+      description: >-
+        Returns the Peppol BIS Billing 3.0 XML (UBL) of the proof payment under
+        the
+
+        Slovak e-invoicing obligation, as `application/octet-stream` with the
+
+        file name `<code>.xml` (a `/` in the code becomes `_`). Use it to send
+        the e-invoice through
+
+        your own Peppol access point or to keep your copy of it.
+
+
+        The XML is generated from the proof payment as it is now, whether
+        Shoptet sent
+
+        it as an e-invoice or not; when the proof payment was edited after
+        sending, the
+
+        XML holds the edited data. Both parties carry the Peppol ID
+        `0245:<DIČ>`.
+
+        The module `peppol` and the eFaktura registration are not needed.
+
+
+        The proof payment must be issued by a Slovak VAT payer as a VAT
+        document, not
+
+        settled through the one-stop shop (OSS), and billed to a
+
+        Slovak company with a tax ID. Otherwise the response is `400`
+
+        `peppol-document-excluded` and the message names the reason.
+
+
+        The XML is validated against the Peppol BIS rules before it is returned.
+
+        When it fails, the response is `422` with one
+        `peppol-xml-validation-failed`
+
+        error per failed rule, the rule ID in `instance`; fix the proof payment
+        data and
+
+        download it again.
+      tags:
+        - Proof payments
+      parameters:
+        - name: code
+          in: path
+          description: ''
+          required: true
+          example: P-2015000248-01
+          schema:
+            type: string
+        - $ref: '#/components/parameters/DefaultContentType'
   /api/proof-payments/changes:
     get:
       responses:
@@ -35213,6 +35759,191 @@ paths:
           schema:
             type: string
         - $ref: '#/components/parameters/DefaultContentType'
+  /api/credit-notes/{code}/peppol-xml:
+    get:
+      responses:
+        '200':
+          description: >-
+            The Peppol BIS Billing 3.0 XML (UBL) of the credit note, generated
+            from it as it is now and validated, as a file
+            (`application/octet-stream`).
+        '400':
+          description: Bad Request
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type:
+                      - object
+                      - 'null'
+                  errors:
+                    $ref: '#/components/schemas/Errors'
+                  metadata:
+                    $ref: '#/components/schemas/Metadata'
+              examples:
+                sellerOutsideObligation:
+                  summary: The e-shop is not a Slovak VAT payer
+                  value:
+                    data: null
+                    errors:
+                      - errorCode: peppol-document-excluded
+                        message: >-
+                          Credit note "0000000002" is not subject to Slovak
+                          e-invoicing: the e-shop is not a Slovak VAT payer.
+                        instance: '0000000002'
+                    metadata:
+                      requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
+                buyerWithoutTaxId:
+                  summary: The buyer has no Slovak tax ID
+                  value:
+                    data: null
+                    errors:
+                      - errorCode: peppol-document-excluded
+                        message: >-
+                          Credit note "0000000002" is not subject to Slovak
+                          e-invoicing: the buyer has no Slovak tax ID.
+                        instance: '0000000002'
+                    metadata:
+                      requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type:
+                      - object
+                      - 'null'
+                  errors:
+                    $ref: '#/components/schemas/Errors'
+                  metadata:
+                    $ref: '#/components/schemas/Metadata'
+              example:
+                data: null
+                errors:
+                  - errorCode: invalid-token-no-rights
+                    message: >-
+                      Your access token "afd..123" has no defined rights for
+                      this resource.
+                    instance: access-token
+                metadata:
+                  requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
+        '404':
+          description: Not Found
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type:
+                      - object
+                      - 'null'
+                  errors:
+                    $ref: '#/components/schemas/Errors'
+                  metadata:
+                    $ref: '#/components/schemas/Metadata'
+              examples:
+                creditNoteNotFound:
+                  summary: No credit note with this code
+                  value:
+                    data: null
+                    errors:
+                      - errorCode: credit-note-not-found
+                        message: Credit note with code "0000000002" not found.
+                        instance: '0000000002'
+                    metadata:
+                      requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
+        '422':
+          description: Unprocessable Entity
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type:
+                      - object
+                      - 'null'
+                  errors:
+                    $ref: '#/components/schemas/Errors'
+                  metadata:
+                    $ref: '#/components/schemas/Metadata'
+              example:
+                data: null
+                errors:
+                  - errorCode: peppol-xml-validation-failed
+                    message: >-
+                      Sum of line net amounts (120.00) does not equal
+                      LineExtensionAmount (100.00).
+                    instance: BR-CO-10
+                  - errorCode: peppol-xml-validation-failed
+                    message: >-
+                      PayableAmount (121.00) does not equal TaxInclusiveAmount -
+                      prepaid + rounding (123.00).
+                    instance: BR-CO-16
+                metadata:
+                  requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
+      summary: Download credit note e-invoice XML
+      operationId: downloadCreditNotePeppolXml
+      description: >-
+        Returns the Peppol BIS Billing 3.0 XML (UBL) of the credit note under
+        the
+
+        Slovak e-invoicing obligation, as `application/octet-stream` with the
+
+        file name `<code>.xml` (a `/` in the code becomes `_`). Use it to send
+        the e-invoice through
+
+        your own Peppol access point or to keep your copy of it.
+
+
+        The XML is generated from the credit note as it is now, whether Shoptet
+        sent
+
+        it as an e-invoice or not; when the credit note was edited after
+        sending, the
+
+        XML holds the edited data. Both parties carry the Peppol ID
+        `0245:<DIČ>`.
+
+        The module `peppol` and the eFaktura registration are not needed.
+
+
+        The credit note must be issued by a Slovak VAT payer as a VAT document,
+        not
+
+        settled through the one-stop shop (OSS), and billed to a
+
+        Slovak company with a tax ID. Otherwise the response is `400`
+
+        `peppol-document-excluded` and the message names the reason.
+
+
+        The XML is validated against the Peppol BIS rules before it is returned.
+
+        When it fails, the response is `422` with one
+        `peppol-xml-validation-failed`
+
+        error per failed rule, the rule ID in `instance`; fix the credit note
+        data and
+
+        download it again.
+      tags:
+        - Credit notes
+      parameters:
+        - name: code
+          in: path
+          description: ''
+          required: true
+          example: '0000000002'
+          schema:
+            type: string
+        - $ref: '#/components/parameters/DefaultContentType'
   /api/credit-notes/changes:
     get:
       responses:
@@ -35503,7 +36234,7 @@ paths:
                               type: string
                               description: receipt number sent to the tax administration
                               examples:
-                                - '2026000123'
+                                - 512345-F98765
                             receiptedAt:
                               $ref: '#/components/schemas/typeDateTime'
                               description: >-
@@ -38107,6 +38838,53 @@ paths:
                   - errors
                   - metadata
                 additionalProperties: false
+        '400':
+          description: Bad Request
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type:
+                      - object
+                      - 'null'
+                  errors:
+                    $ref: '#/components/schemas/Errors'
+                  metadata:
+                    $ref: '#/components/schemas/Metadata'
+              examples:
+                Time range reversed:
+                  value:
+                    data: null
+                    errors:
+                      - errorCode: invalid-parameter
+                        message: >-
+                          Invalid "changeTimeFrom" parameter. It must not be
+                          later than "changeTimeTo".
+                        instance: changeTimeFrom
+                    metadata:
+                      requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
+                Time in a bad format:
+                  value:
+                    data: null
+                    errors:
+                      - errorCode: invalid-parameter
+                        message: >-
+                          Invalid "changeTimeTo" parameter. Should be in ISO
+                          8601 format, e.g.: 2018-06-23T13:15:37%2B0200
+                        instance: changeTimeTo
+                    metadata:
+                      requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
+                Empty code:
+                  value:
+                    data: null
+                    errors:
+                      - errorCode: missing-parameter
+                        message: Missing value for parameter "code".
+                        instance: code
+                    metadata:
+                      requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
         '404':
           description: Not Found
           content:
@@ -38181,10 +38959,39 @@ paths:
           example: 2021-03-01T00:00:00+0100
           schema:
             type: string
+        - name: changeTimeTo
+          in: query
+          description: >-
+            Date of move, in ISO 8601 format, upper limit (inclusive). Optional.
+
+            A value earlier than `changeTimeFrom` is rejected with `400`
+            `invalid-parameter`.
+          example: 2021-03-31T23:59:59+0200
+          schema:
+            type: string
         - name: orderCode
           in: query
           description: Filtering according to order code.
           example: '2017000049'
+          schema:
+            type: string
+        - name: code
+          in: query
+          description: >-
+            Filtering according to product variant code. Returns the movements
+            of the
+
+            variant that has this code now, including movements logged before
+            the code
+
+            was changed (their `productCode` holds the code at the time of the
+            movement).
+
+            Movements of a deleted variant cannot be filtered. An unknown code
+            returns
+
+            an empty list.
+          example: 26/BIL
           schema:
             type: string
         - name: include
@@ -38614,16 +39421,54 @@ paths:
                     $ref: '#/components/schemas/Errors'
                   metadata:
                     $ref: '#/components/schemas/Metadata'
-              example:
-                data: null
-                errors:
-                  - errorCode: invalid-parameter
-                    message: >-
-                      Invalid "changedFrom" parameter. Guaranteed history is 30
-                      days. You requested history from 45 days!
-                    instance: changedFrom
-                metadata:
-                  requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
+              examples:
+                History too old:
+                  value:
+                    data: null
+                    errors:
+                      - errorCode: invalid-parameter
+                        message: >-
+                          Invalid "changedFrom" parameter. Guaranteed history is
+                          30 days. You requested history from 45 days!
+                        instance: changedFrom
+                    metadata:
+                      requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
+                Amount range reversed:
+                  value:
+                    data: null
+                    errors:
+                      - errorCode: invalid-parameter
+                        message: >-
+                          Invalid "amountFrom" parameter. It must not be greater
+                          than "amountTo".
+                        instance: amountFrom
+                    metadata:
+                      requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
+                Amount not a number:
+                  value:
+                    data: null
+                    errors:
+                      - errorCode: invalid-parameter
+                        message: >-
+                          Invalid "amountFrom" parameter value. Accepts only
+                          numerics.
+                        instance: amountFrom
+                    metadata:
+                      requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
+                Amount not finite:
+                  description: >-
+                    The value is too large for a floating-point number, e.g. `1`
+                    followed by 400 zeros.
+                  value:
+                    data: null
+                    errors:
+                      - errorCode: invalid-parameter
+                        message: >-
+                          Invalid "amountFrom" parameter value. Accepts only
+                          finite numbers.
+                        instance: amountFrom
+                    metadata:
+                      requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
         '404':
           description: Not Found
           content:
@@ -38710,6 +39555,27 @@ paths:
             than 30 days is rejected with `400` `invalid-parameter`.
           schema:
             type: string
+        - name: amountFrom
+          in: query
+          description: >-
+            Return only product supplies with an amount greater than or equal to
+            this value. The amount is compared as the response returns it: a
+            variant without a supply record in the stock has `0`. Accepts
+            decimals and negative numbers. Optional. A value greater than
+            `amountTo` is rejected with `400` `invalid-parameter`.
+          example: -10
+          schema:
+            type: number
+        - name: amountTo
+          in: query
+          description: >-
+            Return only product supplies with an amount less than or equal to
+            this value. The amount is compared as the response returns it: a
+            variant without a supply record in the stock has `0`. Accepts
+            decimals and negative numbers. Optional.
+          example: 5
+          schema:
+            type: number
         - name: include
           in: query
           description: Optional parts of response. Supported value is `changeTime`.
@@ -38994,6 +39860,136 @@ paths:
           example: 1e3f3f3f-3f3f-63ca-b93f-02423f1f0005
           schema:
             type: string
+        - $ref: '#/components/parameters/DefaultContentType'
+    delete:
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type:
+                      - object
+                      - 'null'
+                    additionalProperties: false
+                  errors:
+                    $ref: '#/components/schemas/Errors'
+                  metadata:
+                    $ref: '#/components/schemas/Metadata'
+                required:
+                  - data
+                  - errors
+                  - metadata
+                additionalProperties: false
+        '404':
+          description: Not Found
+          content:
+            application/json:
+              example:
+                data: null
+                errors:
+                  - errorCode: supplier-not-found
+                    message: Supplier "99519865-dd44-11ea-8ad3-08002746ad91" not found.
+                    instance: 99519865-dd44-11ea-8ad3-08002746ad91
+                metadata:
+                  requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
+              schema:
+                type: object
+                properties:
+                  data:
+                    type:
+                      - object
+                      - 'null'
+                  errors:
+                    $ref: '#/components/schemas/Errors'
+                  metadata:
+                    $ref: '#/components/schemas/Metadata'
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              examples:
+                usedByProducts:
+                  summary: Supplier is assigned to products
+                  value:
+                    data: null
+                    errors:
+                      - errorCode: supplier-used-by-products
+                        message: >-
+                          Supplier "99519865-dd44-11ea-8ad3-08002746ad91" cannot
+                          be
+
+                          deleted, because some products are assigned to it.
+                        instance: 99519865-dd44-11ea-8ad3-08002746ad91
+                    metadata:
+                      requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
+                usedByImport:
+                  summary: Supplier is the default supplier of an automated import
+                  value:
+                    data: null
+                    errors:
+                      - errorCode: supplier-used-by-import
+                        message: >-
+                          Supplier "99519865-dd44-11ea-8ad3-08002746ad91" cannot
+                          be
+
+                          deleted, because it is the default supplier of an
+                          automated import.
+                        instance: 99519865-dd44-11ea-8ad3-08002746ad91
+                    metadata:
+                      requestId: 019c8c34-64f3-7328-af43-bf1e34fa39d7
+              schema:
+                type: object
+                properties:
+                  data:
+                    type:
+                      - object
+                      - 'null'
+                  errors:
+                    $ref: '#/components/schemas/Errors'
+                  metadata:
+                    $ref: '#/components/schemas/Metadata'
+      summary: Deletion of supplier
+      operationId: deleteSupplier
+      description: >-
+        Deletion of supplier
+
+
+        If the supplier is assigned to some products, a 409 code with
+
+        `supplier-used-by-products` is returned. Optional parameter `force`
+
+        with `true` value removes the supplier from these products and deletes
+        it.
+
+
+        A supplier set as the default supplier of an automated import is never
+
+        deleted, a 409 code with `supplier-used-by-import` is returned
+        regardless
+
+        of `force` parameter.
+      tags:
+        - Suppliers
+      parameters:
+        - name: guid
+          in: path
+          description: supplier GUID
+          required: true
+          example: 99519865-dd44-11ea-8ad3-08002746ad91
+          schema:
+            type: string
+        - name: force
+          in: query
+          description: allows deletion of supplier assigned to products if set to `true`
+          required: false
+          example: true
+          schema:
+            type: boolean
+            default: false
         - $ref: '#/components/parameters/DefaultContentType'
   /api/brands:
     get:
@@ -49956,7 +50952,7 @@ paths:
                             - name
                           properties:
                             guid:
-                              $ref: '#/components/schemas/typeGuid'
+                              $ref: '#/components/schemas/typeProductGuid'
                             name:
                               type: string
                               examples:
@@ -50087,7 +51083,7 @@ paths:
                         - array
                         - 'null'
                       items:
-                        $ref: '#/components/schemas/typeGuid'
+                        $ref: '#/components/schemas/typeProductGuid'
       parameters:
         - $ref: '#/components/parameters/DefaultContentType'
   /api/discount-coupons/templates/{guid}:
@@ -50223,7 +51219,7 @@ paths:
                             - name
                           properties:
                             guid:
-                              $ref: '#/components/schemas/typeGuid'
+                              $ref: '#/components/schemas/typeProductGuid'
                             name:
                               type: string
                               examples:
@@ -50406,7 +51402,7 @@ paths:
                             - name
                           properties:
                             guid:
-                              $ref: '#/components/schemas/typeGuid'
+                              $ref: '#/components/schemas/typeProductGuid'
                             name:
                               type: string
                               examples:
@@ -50552,7 +51548,7 @@ paths:
                         restricts it to these products. An empty array clears
                         the list, so the coupon matches no products.
                       items:
-                        $ref: '#/components/schemas/typeGuid'
+                        $ref: '#/components/schemas/typeProductGuid'
       parameters:
         - name: guid
           in: path
@@ -57804,6 +58800,15 @@ components:
     typeGuidUnlimited:
       type: string
       maxLength: 36
+      examples:
+        - 1b02cb8e-d7b5-11e0-9a5c-feab5ed617ed
+    typeProductGuid:
+      type: string
+      pattern: >-
+        ^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{32})$
+      description: >-
+        Product GUID. Legacy products may use the 32-character form without
+        dashes.
       examples:
         - 1b02cb8e-d7b5-11e0-9a5c-feab5ed617ed
     typeNonEmptyString:
@@ -69017,8 +70022,11 @@ components:
         isDefaultForManualDocuments:
           type: boolean
           description: >-
-            `true` for the unit used for documents issued by hand in the
-            administration. At most one active unit has it.
+            `true` for the unit the merchant marked as the default for documents
+            registered by hand in the administration. At most one active unit
+            has it. While the EET settings in the administration do not show the
+            marked unit, or no unit is marked, the administration preselects the
+            shown unit created first.
           examples:
             - false
         isReady:
