@@ -118,3 +118,63 @@ jobs:
           git add openapi.yaml
           git commit -m "chore: update openapi.yaml to version ${{ steps.compare.outputs.new_version }}"
           git push
+
+  # CZ: Headless Storefront API (GraphQL, beta) — schéma se v betě mění, hlídáme ho zvlášť
+  # EN: Headless Storefront API (GraphQL, beta) — schema changes during beta, tracked separately
+  check-headless-schema:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download current Headless schema
+        run: |
+          curl -sSL "https://api.docs.shoptet.com/_spec-gql/Shoptet%20Headless%20API/schema.graphql?download" \
+            -o schema-new.graphql \
+            --fail \
+            --max-time 30
+
+      - name: Compare schema
+        id: compare
+        run: |
+          if diff -q headless/schema.graphql schema-new.graphql > /dev/null 2>&1; then
+            echo "changed=false" >> $GITHUB_OUTPUT
+            echo "✅ No changes detected in Headless schema."
+          else
+            echo "changed=true" >> $GITHUB_OUTPUT
+            {
+              echo "## Změny / Changes"
+              echo ""
+              echo '```diff'
+              diff headless/schema.graphql schema-new.graphql | head -300
+              echo '```'
+            } > diff_output.md
+          fi
+
+      - name: Create GitHub Issue on change
+        if: steps.compare.outputs.changed == 'true'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const diffOutput = fs.readFileSync('diff_output.md', 'utf8');
+            const date = new Date().toISOString().split('T')[0];
+            await github.rest.issues.create({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              title: '🔄 Shoptet Headless API schema aktualizovana / updated — ' + date,
+              body: 'CZ: Zkontroluj a uprav docs/headless-storefront-api.md.\nEN: Review docs/headless-storefront-api.md.\n\n' + diffOutput,
+              labels: ['api-update']
+            });
+
+      - name: Update headless/schema.graphql if changed
+        if: steps.compare.outputs.changed == 'true'
+        run: |
+          cp schema-new.graphql headless/schema.graphql
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add headless/schema.graphql
+          git commit -m "chore: update headless/schema.graphql"
+          git pull --rebase
+          git push

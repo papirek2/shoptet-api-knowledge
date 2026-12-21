@@ -12,6 +12,11 @@
 **Formát / Format:** JSON  
 **Oficiální dokumentace / Official docs:** https://api.docs.shoptet.com/shoptet-api/openapi
 
+> **Headless Storefront API (GraphQL, beta, Premium přes KAM)** je samostatné API pro pohled zákazníka —
+> katalog, filtry, obsah, košík a předání do checkoutu Shoptetu. Objednávky nevytváří, přihlášení zákazníka
+> ani B2B ceníky nemá. Příručka: [`docs/headless-storefront-api.md`](docs/headless-storefront-api.md),
+> schéma: [`headless/schema.graphql`](headless/schema.graphql).
+
 ---
 
 ## Autentizace / Authentication
